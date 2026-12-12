@@ -1,0 +1,58 @@
+name: Master Release
+on:
+  workflow_dispatch:
+
+jobs:
+  build-static:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: alpha
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: www/package.json
+      - name: npm setup
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: go.sum
+      - name: Install frontend dependencies
+        run: |
+          cd www
+          pnpm install --frozen-lockfile
+      - name: Install dependencies
+        run: |
+          go mod tidy
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+      - name: Install Protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compile server
+        run: bash ./build.sh
+      - uses: "marvinpinto/action-automatic-releases@latest"
+        with:
+          repo_token: "${{ secrets.GITHUB_TOKEN }}"
+          prerelease: true
+          automatic_release_tag: alpha
+          files: |
+            dist/*
+      - name: Setup ko
+        uses: ko-build/setup-ko@v0.9
+        env:
+          KO_DOCKER_REPO: docker.io/vaalacat/frp-panel
+      - env:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "${password}" | ko login docker.io --username ${username} --password-stdin
+          ko build ./cmd/frpp --sbom=none --bare -t alpha

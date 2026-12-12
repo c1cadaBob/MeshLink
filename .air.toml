@@ -1,0 +1,23 @@
+root = "."
+tmp_dir = "/tmp/meshlink-dev"
+
+[build]
+cmd = "go build -o /tmp/meshlink-dev/frp-panel ./cmd/frpp"
+entrypoint = ["/tmp/meshlink-dev/frp-panel", "master"]
+include_ext = ["go", "mod", "sum"]
+exclude_dir = [".git", "www", "docs", "node_modules", "dist", "tmp"]
+exclude_regex = ["_test\\.go$"]
+exclude_unchanged = true
+delay = 1000
+poll = true
+poll_interval = 1000
+stop_on_error = true
+send_interrupt = true
+kill_delay = "5s"
+log = "build-errors.log"
+
+[log]
+time = true
+
+[misc]
+clean_on_exit = true

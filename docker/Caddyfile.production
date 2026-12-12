@@ -1,0 +1,10 @@
+:80 {
+	encode zstd gzip
+	handle_path /downloads/* {
+		root * /usr/share/meshlink-downloads
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:9881
+	}
+}

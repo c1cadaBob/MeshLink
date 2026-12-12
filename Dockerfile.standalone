@@ -1,0 +1,44 @@
+# Stage 1: Building frontend
+FROM node:24-alpine AS frontend
+WORKDIR /app/www
+COPY www/package.json www/pnpm-lock.yaml www/pnpm-workspace.yaml ./
+RUN corepack enable && corepack prepare pnpm@11.10.0 --activate
+RUN --mount=type=cache,id=meshlink-pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store
+COPY www/src ./src
+COPY www/public ./public
+COPY www/index.html www/components.json www/vite.config.ts www/tsconfig*.json ./
+RUN pnpm build
+
+# Stage 2: Building binary
+FROM golang:1.27-alpine AS builder
+WORKDIR /app
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY} CGO_ENABLED=0 GOMAXPROCS=2
+RUN apk add --no-cache tzdata git bash
+COPY go.mod go.sum ./
+RUN --mount=type=cache,id=meshlink-go-modules,target=/go/pkg/mod \
+    go mod download
+COPY . .
+COPY --from=frontend /app/www/out ./www/out
+RUN --mount=type=cache,id=meshlink-go-modules,target=/go/pkg/mod \
+    --mount=type=cache,id=meshlink-go-build,target=/root/.cache/go-build \
+    bash ./build.sh --skip-frontend --current
+
+# Stage 3: Build image
+FROM alpine:3.23
+WORKDIR /app
+RUN apk add --no-cache ca-certificates tzdata && \
+    addgroup -g 10001 meshlink && adduser -D -u 10001 -G meshlink meshlink && \
+    mkdir -p /data/frpp-v02 && chown -R meshlink:meshlink /data
+COPY --from=builder /app/frp-panel .
+
+# web port
+EXPOSE 9881
+# rpc port
+EXPOSE 9882
+
+ENV DB_DSN=/data/frpp-v02/master.db?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)
+USER meshlink
+ENTRYPOINT ["/app/frp-panel"]
+CMD ["master"]

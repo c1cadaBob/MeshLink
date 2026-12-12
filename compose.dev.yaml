@@ -1,0 +1,75 @@
+name: meshlink-dev
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      target: backend
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_GLOBAL_SECRET: ${APP_GLOBAL_SECRET:?Set APP_GLOBAL_SECRET in .env before starting}
+      APP_ENABLE_REGISTER: "false"
+      DB_TYPE: sqlite3
+      DB_DSN: /data/frpp-v02/master.db?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)
+      MASTER_API_PORT: "9881"
+      MASTER_RPC_PORT: "9882"
+      LOGGER_HISTORY_DIR: /data/frpp-v02/logs
+      GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    ports:
+      - "${DEV_API_BIND_IP:-127.0.0.1}:${DEV_API_PORT:-9881}:9881"
+      - "${DEV_RPC_BIND_IP:-127.0.0.1}:${DEV_RPC_PORT:-9882}:9882"
+    volumes:
+      - .:/app:ro
+      - backend-assets:/app/www/out
+      - backend-data:/data
+      - go-modules:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9881/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10m
+    stop_grace_period: 15s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      target: frontend
+    init: true
+    restart: unless-stopped
+    environment:
+      VITE_MASTER_URL: http://backend:9881
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+    ports:
+      - "${DEV_WEB_BIND_IP:-127.0.0.1}:${DEV_WEB_PORT:-9890}:9890"
+    volumes:
+      - .:/app:ro
+      - frontend-modules:/app/www/node_modules
+      - frontend-output:/app/www/out
+      - pnpm-store:/pnpm/store
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9890/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5m
+
+volumes:
+  backend-assets:
+  backend-data:
+  go-modules:
+  go-build:
+  frontend-modules:
+  frontend-output:
+  pnpm-store:

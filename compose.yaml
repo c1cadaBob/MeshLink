@@ -1,0 +1,40 @@
+name: meshlink
+
+services:
+  master:
+    image: meshlink:local
+    build:
+      context: .
+      dockerfile: Dockerfile.standalone
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    init: true
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENABLE_REGISTER: "false"
+      DB_TYPE: sqlite3
+      DB_DSN: /data/frpp-v02/master.db?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)
+      MASTER_API_PORT: "9881"
+      MASTER_RPC_PORT: "9882"
+      LOGGER_HISTORY_DIR: /data/frpp-v02/logs
+    ports:
+      - "127.0.0.1:9881:9881"
+      - "127.0.0.1:9882:9882"
+    volumes:
+      - master-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9881/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    stop_grace_period: 30s
+
+volumes:
+  master-data:

@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package common;
+option go_package="../pb";
+
+enum RespCode {
+  RESP_CODE_UNSPECIFIED = 0;
+  RESP_CODE_SUCCESS = 1;
+  RESP_CODE_NOT_FOUND = 2;
+  RESP_CODE_ALREADY_EXISTS = 3;
+  RESP_CODE_INVALID = 4;
+  RESP_CODE_FINISH = 5;
+  RESP_CODE_UNAUTHORIZED = 6;
+  RESP_CODE_HAS_DEPENDENTS = 7; // 有依赖资源，后端拒绝删除
+  RESP_CODE_CONFLICT = 8;       // 版本冲突，或与现有资源唯一冲突
+}
+
+message Status {
+  RespCode code = 1;
+  string message = 2;
+}
+
+message ListSort {
+  string field = 1; // 列表自己的字段名，如 "name"、"last_seen"
+  bool desc = 2;
+}
+
+message CommonRequest {
+  optional string data = 1;
+}
+
+message CommonResponse {
+  optional Status status = 1;
+  optional string data = 2;
+}
+
+message User {
+	optional int64 UserID = 1;
+	optional int64 TenantID = 2;
+	optional string UserName = 3;
+	optional string Email = 4;
+	optional string Status = 5;
+	optional string Role = 6;
+	optional string Token = 7;
+  optional string RawPassword = 8;
+}
+
+message ProxyWorkingStatus {
+  optional string name = 1;
+  optional string type = 2;
+  optional string status = 3;
+  optional string err = 4;
+  optional string remote_addr = 5;
+}
+
+message Worker {
+	optional string worker_id = 1;
+	optional string name = 2; // worker's name, also use at worker routing, must be unique, default is UID
+	optional uint32 user_id = 3; // worker's user id
+  optional uint32 tenant_id = 4;
+	optional Socket socket = 5; // worker's socket, platfrom will obtain free port while init worker
+	optional string code_entry = 6; // worker's entry file, default is 'entry.js'
+	optional string code = 7; // worker's code
+	optional string config_template = 8; // worker's capnp file template
+	repeated string agent_ids = 10;
+	int64 version = 11;
+}
+
+message WorkerRuntimeInfo {
+  string worker_id = 1;
+  int64 attempted_version = 2;
+  int64 applied_version = 3;
+  bool running = 4;
+  string apply_error = 5;
+}
+
+// one WorkerList for one workerd instance
+message WorkerList {
+	repeated Worker workers = 1;
+	optional string nodename = 2; // workerd runner host name, for HA
+}
+
+message Socket {
+  optional string name = 1;
+  optional string address = 2;
+}
+
+enum GeoSource {
+  GEO_SOURCE_UNSPECIFIED = 0;
+  GEO_SOURCE_GEOIP = 1;
+  GEO_SOURCE_LAN = 2;
+}
+
+message GeoLocation {
+  GeoSource source = 1;
+  string country = 2;
+  string city = 3;
+  double latitude = 4;
+  double longitude = 5;
+}

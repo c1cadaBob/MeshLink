@@ -1,0 +1,33 @@
+title = "MeshLink secret protection"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "meshlink-wireguard-private-key"
+description = "WireGuard private or preshared key in exported configuration"
+regex = '''(?im)^\s*(?:PrivateKey|PresharedKey)\s*=\s*([A-Za-z0-9+/]{43}=)\s*$'''
+secretGroup = 1
+
+[[rules]]
+id = "meshlink-assigned-credential"
+description = "Literal password or global secret; use an environment variable or a placeholder"
+regex = '''(?i)(?:APP_GLOBAL_SECRET|admin[_-]?password|database[_-]?password|db[_-]?password)\s*[=:]\s*["']?([A-Za-z0-9+/!@#$%^&*._=-]{8,})'''
+secretGroup = 1
+
+[[rules.allowlists]]
+description = "Explicit examples, environment lookups and interpolation"
+regexTarget = "secret"
+regexes = [
+  '''^replace-with-[a-z-]+$''',
+  '''^YOUR_[A-Z_]+$''',
+  '''^your_secret$''',
+  '''^process\.env\.[A-Z_]+$''',
+]
+
+[[rules.allowlists]]
+description = "Existing isolated e2e fixture secrets, limited by both file and exact value"
+condition = "AND"
+paths = ['''(^|/)cmd/frpp/shared/(backend_v2_parity|public_ingress|agent_join|agent|service_publishing)_linux_test\.go$''']
+regexTarget = "secret"
+regexes = ['''^(parity-e2e|public-ingress-test|join-e2e|wireguard-e2e-isolated|management-e2e-isolated)$''']
