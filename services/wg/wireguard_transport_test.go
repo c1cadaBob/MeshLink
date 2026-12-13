@@ -578,18 +578,20 @@ func TestStartWSHTTPServer_SurfacesListenError(t *testing.T) {
 	ln.Close()
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 
-	srv1, err1 := startWSHTTPServer(addr, http.NewServeMux())
+	srv1, listener1, err1 := startWSHTTPServer(addr, http.NewServeMux())
 	if err1 != nil {
 		t.Fatalf("first server should bind, got %v", err1)
 	}
 	defer srv1.Close()
+	defer listener1.Close()
 
-	srv2, err2 := startWSHTTPServer(addr, http.NewServeMux())
+	srv2, listener2, err2 := startWSHTTPServer(addr, http.NewServeMux())
 	if err2 == nil {
 		srv2.Close()
+		listener2.Close()
 		t.Fatal("second bind on same port must surface listen error, got nil")
 	}
-	if srv2 != nil {
+	if srv2 != nil || listener2 != nil {
 		t.Fatal("failed startWSHTTPServer must return nil server")
 	}
 }

@@ -6,6 +6,7 @@ package wg
 import (
 	"errors"
 	"fmt"
+	"net"
 
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
@@ -173,6 +174,12 @@ func (w *wireGuard) Stop() error {
 		}
 		w.wsHTTPServer = nil
 	}
+	if w.wsHTTPListener != nil {
+		if err := w.wsHTTPListener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			log.WithError(err).Warn("close ws http listener failed")
+		}
+		w.wsHTTPListener = nil
+	}
 	if w.wsBind != nil {
 		_ = w.wsBind.Close()
 		w.wsBind = nil
@@ -196,6 +203,10 @@ func (w *wireGuard) cleanupPartialStartLocked() {
 	if w.wsHTTPServer != nil {
 		_ = w.wsHTTPServer.Close()
 		w.wsHTTPServer = nil
+	}
+	if w.wsHTTPListener != nil {
+		_ = w.wsHTTPListener.Close()
+		w.wsHTTPListener = nil
 	}
 	if w.wsBind != nil {
 		_ = w.wsBind.Close()

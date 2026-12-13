@@ -11,6 +11,7 @@ import (
 	"github.com/VaalaCat/frp-panel/utils/logger"
 	"github.com/fatedier/frp/client"
 	"github.com/fatedier/frp/client/proxy"
+	"github.com/fatedier/frp/pkg/config/source"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/config/v1/validation"
 	"github.com/samber/lo"
@@ -35,7 +36,14 @@ func NewFRPClientService(commonCfg *v1.ClientCommonConfig, proxyCfgs []v1.ProxyC
 	if err := ValidateFRPClientConfig(commonCfg, proxyCfgs, visitorCfgs); err != nil {
 		return nil, err
 	}
-	cli, err := client.NewService(client.ServiceOptions{Common: commonCfg, ProxyCfgs: proxyCfgs, VisitorCfgs: visitorCfgs})
+	configSource := source.NewConfigSource()
+	if err := configSource.ReplaceAll(proxyCfgs, visitorCfgs); err != nil {
+		return nil, err
+	}
+	cli, err := client.NewService(client.ServiceOptions{
+		Common:                 commonCfg,
+		ConfigSourceAggregator: source.NewAggregator(configSource),
+	})
 	// 构造失败返回错误，由配置应用流程决定是否恢复上一份配置。
 	if err != nil {
 		return nil, err
@@ -62,7 +70,7 @@ func ValidateFRPClientConfig(c *v1.ClientCommonConfig, p []v1.ProxyConfigurer, v
 			return fmt.Errorf("nil frp visitor config")
 		}
 	}
-	warning, err := validation.ValidateAllClientConfig(c, p, v)
+	warning, err := validation.ValidateAllClientConfig(c, p, v, nil)
 	if warning != nil {
 		logger.Logger(context.Background()).WithError(warning).Warn("validate client config warning")
 	}
@@ -92,7 +100,7 @@ func (c *frpClientService) update(p []v1.ProxyConfigurer, v []v1.VisitorConfigur
 		return err
 	}
 	// FRP 接受更新后才替换当前配置，失败时继续保留上一份配置。
-	if err := c.cli.UpdateAllConfigurer(p, v); err != nil {
+	if err := c.cli.UpdateConfigSource(c.Common, p, v); err != nil {
 		return err
 	}
 	c.ProxyCfgs = lo.SliceToMap(p, utils.TransformProxyConfigurerToMap)

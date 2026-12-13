@@ -59,11 +59,12 @@ func (w *wireGuard) initTransports() error {
 	if listenPort == 0 {
 		listenPort = w.ifce.GetListenPort()
 	}
-	srv, err := startWSHTTPServer(fmt.Sprintf(":%d", listenPort), engine)
+	srv, listener, err := startWSHTTPServer(fmt.Sprintf(":%d", listenPort), engine)
 	if err != nil {
 		return errors.Join(fmt.Errorf("listen ws transport on port %d", listenPort), err)
 	}
 	w.wsHTTPServer = srv
+	w.wsHTTPListener = listener
 
 	log.Infof("WS transport engine running on port %d", listenPort)
 	return nil
@@ -117,10 +118,10 @@ func (w *wireGuard) applyPeersWithWSTargets(peers []*defs.WireGuardPeerConfig, a
 // startWSHTTPServer 同步在 addr 建立 TCP 监听：监听失败立即返回错误（不再像旧实现把
 // engine.Run 的错误吞在后台 goroutine 里导致 Start 恒成功），随后后台 Serve。返回的
 // *http.Server 交由 Stop/回滚 Close。
-func startWSHTTPServer(addr string, handler http.Handler) (*http.Server, error) {
+func startWSHTTPServer(addr string, handler http.Handler) (*http.Server, net.Listener, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	srv := &http.Server{Handler: handler}
 	go func() {
@@ -130,5 +131,5 @@ func startWSHTTPServer(addr string, handler http.Handler) (*http.Server, error) 
 			_ = err
 		}
 	}()
-	return srv, nil
+	return srv, ln, nil
 }

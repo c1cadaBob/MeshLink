@@ -3,11 +3,13 @@ package utils
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"strings"
 
 	"github.com/fatedier/frp/pkg/config"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/config/v1/validation"
 	"github.com/samber/lo"
-	"k8s.io/apimachinery/pkg/util/sets"
 )
 
 func LoadContentWithTemplate(content []byte, values *config.Values) ([]byte, error) {
@@ -81,25 +83,11 @@ func LoadClientConfig(content []byte, strict bool) (
 		visitorCfgs = append(visitorCfgs, c.VisitorConfigurer)
 	}
 
-	// Filter by start
-	if len(cliCfg.Start) > 0 {
-		startSet := sets.New(cliCfg.Start...)
-		proxyCfgs = lo.Filter(proxyCfgs, func(c v1.ProxyConfigurer, _ int) bool {
-			return startSet.Has(c.GetBaseConfig().Name)
-		})
-		visitorCfgs = lo.Filter(visitorCfgs, func(c v1.VisitorConfigurer, _ int) bool {
-			return startSet.Has(c.GetBaseConfig().Name)
-		})
+	if err := cliCfg.Complete(); err != nil {
+		return nil, nil, nil, err
 	}
-
-	cliCfg.Complete()
-
-	for _, c := range proxyCfgs {
-		c.Complete(cliCfg.User)
-	}
-	for _, c := range visitorCfgs {
-		c.Complete(cliCfg)
-	}
+	proxyCfgs, visitorCfgs = config.FilterClientConfigurers(cliCfg, proxyCfgs, visitorCfgs)
+	proxyCfgs, visitorCfgs = CompleteClientConfigurers(cliCfg, proxyCfgs, visitorCfgs)
 	return cliCfg, proxyCfgs, visitorCfgs, nil
 }
 
@@ -112,6 +100,12 @@ func LoadServerConfig(content []byte, strict bool) (*v1.ServerConfig, error) {
 	}
 
 	if err := svrCfg.Complete(); err != nil {
+		return nil, err
+	}
+	if _, err := validation.NewConfigValidator(nil).ValidateServerConfig(svrCfg); err != nil {
+		return nil, err
+	}
+	if err := ValidateServerTokenSource(svrCfg); err != nil {
 		return nil, err
 	}
 
@@ -129,16 +123,18 @@ func CloneClientConfig(commonCfg *v1.ClientCommonConfig, proxies []v1.ProxyConfi
 		return nil, nil, nil, err
 	}
 	var copied v1.ClientConfig
-	// 强类型解码会读取 FRP 全局解析选项，与 LoadConfigure 共用锁。
-	v1.DisallowUnknownFieldsMu.Lock()
 	err = json.Unmarshal(raw, &copied)
-	v1.DisallowUnknownFieldsMu.Unlock()
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if err := copied.ClientCommonConfig.Complete(); err != nil {
+		return nil, nil, nil, err
+	}
+	proxyCfgs := lo.Map(copied.Proxies, func(p v1.TypedProxyConfig, _ int) v1.ProxyConfigurer { return p.ProxyConfigurer })
+	visitorCfgs := lo.Map(copied.Visitors, func(v v1.TypedVisitorConfig, _ int) v1.VisitorConfigurer { return v.VisitorConfigurer })
+	proxyCfgs, visitorCfgs = CompleteClientConfigurers(&copied.ClientCommonConfig, proxyCfgs, visitorCfgs)
 	return &copied.ClientCommonConfig,
-		lo.Map(copied.Proxies, func(p v1.TypedProxyConfig, _ int) v1.ProxyConfigurer { return p.ProxyConfigurer }),
-		lo.Map(copied.Visitors, func(v v1.TypedVisitorConfig, _ int) v1.VisitorConfigurer { return v.VisitorConfigurer }), nil
+		proxyCfgs, visitorCfgs, nil
 }
 
 // CloneServerConfig 深拷贝已补全的 FRPS 强类型配置。
@@ -151,15 +147,72 @@ func CloneServerConfig(cfg *v1.ServerConfig) (*v1.ServerConfig, error) {
 		return nil, err
 	}
 	copied := &v1.ServerConfig{}
-	// 强类型解码会读取 FRP 全局解析选项，与 LoadConfigure 共用锁。
-	v1.DisallowUnknownFieldsMu.Lock()
 	err = json.Unmarshal(raw, copied)
-	v1.DisallowUnknownFieldsMu.Unlock()
 	if err != nil {
 		return nil, err
 	}
 	if err := copied.Complete(); err != nil {
 		return nil, err
 	}
+	if _, err := validation.NewConfigValidator(nil).ValidateServerConfig(copied); err != nil {
+		return nil, err
+	}
 	return copied, nil
+}
+
+// CompleteClientConfigurers applies FRP defaults and the user namespace while
+// avoiding duplicate prefixes when a parsed config is cloned more than once.
+func CompleteClientConfigurers(common *v1.ClientCommonConfig, proxies []v1.ProxyConfigurer, visitors []v1.VisitorConfigurer) ([]v1.ProxyConfigurer, []v1.VisitorConfigurer) {
+	proxies = config.CompleteProxyConfigurers(proxies)
+	visitors = config.CompleteVisitorConfigurers(visitors)
+	if common == nil || common.User == "" {
+		return proxies, visitors
+	}
+	prefix := common.User + "."
+	for _, proxy := range proxies {
+		base := proxy.GetBaseConfig()
+		if !strings.HasPrefix(base.Name, prefix) {
+			base.Name = prefix + base.Name
+		}
+	}
+	for _, visitor := range visitors {
+		base := visitor.GetBaseConfig()
+		if !strings.HasPrefix(base.Name, prefix) {
+			base.Name = prefix + base.Name
+		}
+		if base.ServerUser != "" {
+			if !strings.HasPrefix(base.ServerName, base.ServerUser+".") {
+				base.ServerName = base.ServerUser + "." + base.ServerName
+			}
+		} else if !strings.HasPrefix(base.ServerName, prefix) {
+			base.ServerName = prefix + base.ServerName
+		}
+	}
+	return proxies, visitors
+}
+
+// ValidateServerTokenSource validates source settings and checks file sources
+// are readable without logging or returning token contents.
+func ValidateServerTokenSource(cfg *v1.ServerConfig) error {
+	if cfg == nil {
+		return nil
+	}
+	for _, source := range []*v1.ValueSource{cfg.Auth.TokenSource} {
+		if source == nil {
+			continue
+		}
+		if err := source.Validate(); err != nil {
+			return err
+		}
+		if source.Type == "file" && source.File != nil {
+			file, err := os.Open(source.File.Path)
+			if err != nil {
+				return fmt.Errorf("validate auth token source file: %w", err)
+			}
+			if err := file.Close(); err != nil {
+				return fmt.Errorf("validate auth token source file: %w", err)
+			}
+		}
+	}
+	return nil
 }

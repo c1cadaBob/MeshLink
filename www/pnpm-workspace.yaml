@@ -3,4 +3,9 @@ packages: []
 allowBuilds:
   esbuild: true
 
+overrides:
+  dompurify: 3.5.0
+  linkify-it: ^5.0.2
+  lodash-es: 4.18.1
+
 minimumReleaseAge: 1440

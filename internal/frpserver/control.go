@@ -121,7 +121,7 @@ type Control struct {
 	conn net.Conn
 
 	// work connections
-	workConnCh chan net.Conn
+	workConnCh chan *proxy.WorkConn
 
 	// proxies in one client
 	proxies map[string]proxy.Proxy
@@ -173,7 +173,7 @@ func NewControl(
 		authVerifier:  authVerifier,
 		conn:          ctlConn,
 		loginMsg:      loginMsg,
-		workConnCh:    make(chan net.Conn, poolCount+10),
+		workConnCh:    make(chan *proxy.WorkConn, poolCount+10),
 		proxies:       make(map[string]proxy.Proxy),
 		poolCount:     poolCount,
 		portsUsedNum:  0,
@@ -190,12 +190,12 @@ func NewControl(
 		if err != nil {
 			return nil, err
 		}
-		ctl.msgDispatcher = msg.NewDispatcher(cryptoRW)
+		ctl.msgDispatcher = msg.NewDispatcher(msg.NewConn(ctl.conn, msg.NewV1ReadWriter(cryptoRW)))
 	} else {
-		ctl.msgDispatcher = msg.NewDispatcher(ctl.conn)
+		ctl.msgDispatcher = msg.NewDispatcher(msg.NewConn(ctl.conn, msg.NewV1ReadWriter(ctl.conn)))
 	}
 	ctl.registerMsgHandlers()
-	ctl.msgTransporter = transport.NewMessageTransporter(ctl.msgDispatcher.SendChannel())
+	ctl.msgTransporter = transport.NewMessageTransporter(ctl.msgDispatcher)
 	return ctl, nil
 }
 
@@ -229,7 +229,7 @@ func (ctl *Control) Replaced(newCtl *Control) {
 	ctl.conn.Close()
 }
 
-func (ctl *Control) RegisterWorkConn(conn net.Conn) error {
+func (ctl *Control) RegisterWorkConn(conn *proxy.WorkConn) error {
 	xl := ctl.xl
 	defer func() {
 		if err := recover(); err != nil {
@@ -252,7 +252,7 @@ func (ctl *Control) RegisterWorkConn(conn net.Conn) error {
 // If no workConn available in the pool, send message to frpc to get one or more
 // and wait until it is available.
 // return an error if wait timeout
-func (ctl *Control) GetWorkConn() (workConn net.Conn, err error) {
+func (ctl *Control) GetWorkConn() (workConn *proxy.WorkConn, err error) {
 	xl := ctl.xl
 	defer func() {
 		if err := recover(); err != nil {
@@ -397,7 +397,7 @@ func (ctl *Control) handleNewProxy(m msg.Message) {
 	} else {
 		resp.RemoteAddr = remoteAddr
 		xl.Infof("new proxy [%s] type [%s] success", inMsg.ProxyName, inMsg.ProxyType)
-		metrics.Server.NewProxy(inMsg.ProxyName, inMsg.ProxyType)
+		metrics.Server.NewProxy(inMsg.ProxyName, inMsg.ProxyType, ctl.loginMsg.User, ctl.runID)
 	}
 	_ = ctl.msgDispatcher.Send(resp)
 }

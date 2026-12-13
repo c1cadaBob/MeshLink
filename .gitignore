@@ -76,6 +76,7 @@ dist
 temp
 examples-temp
 node_modules
+.pnpm-store/
 pnpm-global
 TODOs.md
 *.timestamp-*.mjs

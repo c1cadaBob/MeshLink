@@ -79,9 +79,9 @@ func PrepareFRPClientTarget(target *pb.FRPClientInfo) (*defs.FRPClientConfig, er
 			}
 			proxy = bound.TypedConfig.Data().Configurer()
 		}
-		proxy.Complete(common.User)
 		config.Proxies = append(config.Proxies, proxy)
 	}
 	common.Start = nil
+	config.Proxies, config.Visitors = utils.CompleteClientConfigurers(common, config.Proxies, config.Visitors)
 	return config, nil
 }

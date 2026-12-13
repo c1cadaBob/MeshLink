@@ -216,8 +216,12 @@ func ParseClientRaw(raw []byte) (ClientConfig, ValidationResult) {
 }
 
 func ParseServerRaw(raw []byte) (v1.ServerConfig, ValidationResult) {
-	parsed, err := utils.LoadServerConfig(raw, true)
+	parsed := &v1.ServerConfig{}
+	err := utils.LoadConfigureFromContent(raw, parsed, true)
 	if err != nil {
+		return v1.ServerConfig{}, invalidResult(err)
+	}
+	if err := parsed.Complete(); err != nil {
 		return v1.ServerConfig{}, invalidResult(err)
 	}
 	return *parsed, ValidateServer(*parsed)
@@ -241,17 +245,8 @@ func ValidateClient(config ClientConfig) ValidationResult {
 			result.Errors = errorStrings(err)
 			return result
 		}
-		if err := common.Complete(); err != nil {
-			result.Errors = errorStrings(err)
-			return result
-		}
-		for _, proxy := range proxies {
-			proxy.Complete(common.User)
-		}
-		for _, visitor := range visitors {
-			visitor.Complete(common)
-		}
-		warning, err := validation.ValidateAllClientConfig(common, proxies, visitors)
+		proxies, visitors = utils.CompleteClientConfigurers(common, proxies, visitors)
+		warning, err := validation.ValidateAllClientConfig(common, proxies, visitors, nil)
 		result.Warnings = errorStrings(warning)
 		result.Errors = errorStrings(err)
 		result.Valid = err == nil
@@ -274,11 +269,15 @@ func ValidateServer(config v1.ServerConfig) ValidationResult {
 	if err := copied.Complete(); err != nil {
 		return invalidResult(err)
 	}
-	warning, err := validation.ValidateServerConfig(copied)
+	warning, err := validation.NewConfigValidator(nil).ValidateServerConfig(copied)
+	if copied.Auth.TokenSource != nil {
+		warning = validation.AppendError(warning, fmt.Errorf("auth tokenSource is resolved on the FRP server; check its availability there"))
+	}
+	issues := append(errorStrings(err), errorStrings(warning)...)
 	return ValidationResult{
 		Valid:           err == nil,
 		AgentCompatible: err == nil,
-		Errors:          errorStrings(err),
+		Errors:          issues,
 		Warnings:        errorStrings(warning),
 	}
 }

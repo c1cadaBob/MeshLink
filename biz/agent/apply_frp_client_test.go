@@ -110,7 +110,7 @@ func TestApplyFRPClientRebuildFailureRestoresPrevious(t *testing.T) {
 	require.NoError(t, ApplyFRPClient(context.Background(), ctrl, target))
 	first := ctrl.Get("one")
 	target.Version = 2
-	target.RawConfig = []byte(`{"auth":{"method":"oidc","oidc":{"trustedCaFile":"` + t.TempDir() + `/missing.pem"}}}`)
+	target.RawConfig = []byte(`{"auth":{"method":"oidc","oidc":{"clientID":"test-client","tokenEndpointURL":"https://issuer.example.test/token","trustedCaFile":"` + t.TempDir() + `/missing.pem"}}}`)
 	require.ErrorContains(t, ApplyFRPClient(context.Background(), ctrl, target), "OIDC")
 	state, _ := ctrl.GetRuntimeInfo("one")
 	require.EqualValues(t, 1, state.AppliedVersion)
@@ -129,11 +129,11 @@ func TestApplyFRPClientRestoreFailure(t *testing.T) {
 	require.NoError(t, os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw}), 0600))
 	ctrl := frpc.NewFRPClientManager()
 	defer ctrl.DeleteAll()
-	target := runningFRPClient("one", 1, `{"serverAddr":"127.0.0.1","serverPort":1,"loginFailExit":false,"auth":{"method":"oidc","oidc":{"trustedCaFile":"`+certPath+`"}}}`)
+	target := runningFRPClient("one", 1, `{"serverAddr":"127.0.0.1","serverPort":1,"loginFailExit":false,"auth":{"method":"oidc","oidc":{"clientID":"test-client","tokenEndpointURL":"https://issuer.example.test/token","trustedCaFile":"`+certPath+`"}}}`)
 	require.NoError(t, ApplyFRPClient(context.Background(), ctrl, target))
 	require.NoError(t, os.Remove(certPath))
 	target.Version = 2
-	target.RawConfig = []byte(`{"auth":{"method":"oidc","oidc":{"trustedCaFile":"` + certPath + `.new"}}}`)
+	target.RawConfig = []byte(`{"auth":{"method":"oidc","oidc":{"clientID":"test-client","tokenEndpointURL":"https://issuer.example.test/token","trustedCaFile":"` + certPath + `.new"}}}`)
 	require.ErrorContains(t, ApplyFRPClient(context.Background(), ctrl, target), "restore previous")
 	state, _ := ctrl.GetRuntimeInfo("one")
 	require.EqualValues(t, 1, state.AppliedVersion)

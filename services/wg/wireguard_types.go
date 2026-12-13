@@ -5,6 +5,7 @@ package wg
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"sync"
 
@@ -49,6 +50,7 @@ type wireGuard struct {
 	ctx       *app.Context
 	cancel    context.CancelFunc
 
-	parentCtx    *app.Context // Start 重建运行 ctx 的父 ctx（重启时用，问题 1b）
-	wsHTTPServer *http.Server // WS 传输的 HTTP server，Stop 时关闭（问题 1）
+	parentCtx      *app.Context // Start 重建运行 ctx 的父 ctx（重启时用，问题 1b）
+	wsHTTPServer   *http.Server // WS 传输的 HTTP server，Stop 时关闭（问题 1）
+	wsHTTPListener net.Listener // 同步保存底层 listener，确保启动和回滚竞态中也能及时释放端口。
 }

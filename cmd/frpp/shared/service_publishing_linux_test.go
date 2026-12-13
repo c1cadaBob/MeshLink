@@ -571,7 +571,7 @@ func TestServicePublishingAgentEndToEnd(t *testing.T) {
 	offlineCommon.Complete()
 	offlineRemote := wireGuardTestPort(t)
 	offlineProxy := &v1.TCPProxyConfig{ProxyBaseConfig: v1.ProxyBaseConfig{Name: "offline-auth", Type: "tcp", ProxyBackend: v1.ProxyBackend{LocalIP: "127.0.0.1", LocalPort: tcpUpstream.Addr().(*net.TCPAddr).Port}}, RemotePort: offlineRemote}
-	offlineProxy.Complete(offlineCommon.User)
+	offlineProxy.Complete()
 	stopMaster()
 	offlineClient, err := frpc.NewFRPClientService(offlineCommon, []v1.ProxyConfigurer{offlineProxy}, nil)
 	require.NoError(t, err)

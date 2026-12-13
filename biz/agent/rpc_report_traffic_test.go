@@ -29,7 +29,7 @@ func TestTrafficReportsObservedCounterReset(t *testing.T) {
 	instance.SetMasterCli(master)
 	controller := NewAgentController(instance).(*agentControllerImpl)
 	name := uuid.NewString()
-	mem.ServerMetrics.NewProxy(name, "tcp")
+	mem.ServerMetrics.NewProxy(name, "tcp", "test-user", "test-client")
 	defer mem.ServerMetrics.CloseProxy(name, "tcp")
 	mem.ServerMetrics.AddTrafficIn(name, "tcp", 100)
 	sample := func(want int64) {
@@ -51,9 +51,9 @@ func TestTrafficReportsObservedCounterReset(t *testing.T) {
 	sample(100)
 	// Changing proxy type replaces the FRP counter even in the same Agent process.
 	mem.ServerMetrics.CloseProxy(name, "tcp")
-	mem.ServerMetrics.NewProxy(name, "udp")
+	mem.ServerMetrics.NewProxy(name, "udp", "test-user", "test-client")
 	mem.ServerMetrics.CloseProxy(name, "udp")
-	mem.ServerMetrics.NewProxy(name, "tcp")
+	mem.ServerMetrics.NewProxy(name, "tcp", "test-user", "test-client")
 	sample(0)
 	mem.ServerMetrics.AddTrafficIn(name, "tcp", 150)
 	sample(150)
