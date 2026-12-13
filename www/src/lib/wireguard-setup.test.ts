@@ -5,6 +5,7 @@ import { WireGuardConfig, WGDeviceRuntimeInfo, Endpoint } from "./pb/types_wg"
 import {
   wireGuardAccessIssue,
   wireGuardUDPAddress,
+  wireGuardUDPPortForwardingMismatches,
   externalConfigIdentity,
 } from "./wireguard-setup"
 
@@ -66,6 +67,61 @@ test("phone setup requires a UDP endpoint and confirmed online forwarding", () =
     "wgSetup.entryFailed"
   )
   assert.equal(wireGuardAccessIssue(access, online, capable), undefined)
+})
+test("saved public UDP endpoints explain the required NAT mapping when listener ports differ", () => {
+  const saved = WireGuardConfig.create({
+    ...access,
+    listenPort: 51820,
+    advertisedEndpoints: [
+      Endpoint.create({ type: "udp", host: "public.example", port: 10022 }),
+      Endpoint.create({ type: "ws", host: "public.example", port: 443 }),
+    ],
+  })
+  assert.deepEqual(wireGuardUDPPortForwardingMismatches(saved), [
+    { host: "public.example", publicPort: 10022, listenPort: 51820 },
+  ])
+  assert.deepEqual(
+    wireGuardUDPPortForwardingMismatches({
+      ...saved,
+      advertisedEndpoints: [
+        Endpoint.create({ type: "udp", host: "public.example", port: 51820 }),
+      ],
+    }),
+    []
+  )
+  assert.deepEqual(
+    wireGuardUDPPortForwardingMismatches({
+      ...saved,
+      advertisedEndpoints: [
+        Endpoint.create({ type: "udp", host: "public.example", port: 10022 }),
+        Endpoint.create({ type: "udp", host: "public.example", port: 10022 }),
+      ],
+    }),
+    [{ host: "public.example", publicPort: 10022, listenPort: 51820 }]
+  )
+  assert.deepEqual(
+    wireGuardUDPPortForwardingMismatches({
+      ...saved,
+      memberKind: "external",
+    }),
+    []
+  )
+  assert.deepEqual(
+    wireGuardUDPPortForwardingMismatches({
+      ...saved,
+      listenPort: 0,
+    }),
+    []
+  )
+  assert.deepEqual(
+    wireGuardUDPPortForwardingMismatches({
+      ...saved,
+      advertisedEndpoints: [
+        Endpoint.create({ type: "ws", host: "public.example", port: 443 }),
+      ],
+    }),
+    []
+  )
 })
 test("a configuration identity changes when exported credentials or access details change", () => {
   const original = WireGuardConfig.create({

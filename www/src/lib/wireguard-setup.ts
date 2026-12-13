@@ -31,6 +31,34 @@ export function wireGuardUDPAddress(config: WireGuardConfig) {
       })
     : ""
 }
+
+/** Public UDP ports may differ from the local listen port only when an upstream
+ * router/cloud NAT forwards the public port to the node's local listen port. */
+export function wireGuardUDPPortForwardingMismatches(config: WireGuardConfig) {
+  if (config.memberKind === "external") return []
+  const listenPort = config.listenPort
+  if (!Number.isInteger(listenPort) || listenPort < 1 || listenPort > 65535)
+    return []
+
+  const seen = new Set<string>()
+  return config.advertisedEndpoints.flatMap((endpoint) => {
+    const publicPort = endpoint.port
+    if (
+      (endpoint.type && endpoint.type.toLowerCase() !== "udp") ||
+      !endpoint.host ||
+      !Number.isInteger(publicPort) ||
+      publicPort < 1 ||
+      publicPort > 65535 ||
+      publicPort === listenPort
+    )
+      return []
+    const key = `${endpoint.host}:${publicPort}`
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [{ host: endpoint.host, publicPort, listenPort }]
+  })
+}
+
 // 新手流程只在实际运行信息确认能力后继续；配置地址本身不能证明节点可用。
 export function wireGuardAccessIssue(
   config: WireGuardConfig | undefined,

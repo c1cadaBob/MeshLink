@@ -17,6 +17,10 @@ Before you start, confirm:
 2. At least one online relay-capable managed interface (Linux recommended) has a reachable `udp://` access endpoint (for example, `node-public / wg0` with `udp://203.0.113.10:51820`).
 3. The official **WireGuard** client is installed on your phone, laptop, or router (`iOS`, `Android`, desktop `wg-quick`, or `RouterOS`).
 
+The guide defaults the public UDP endpoint port to the node's local WireGuard listen port. If they differ, configure UDP forwarding on the router or cloud network from the public port to the access node's reachable private IP and listen port. For example, forward `public UDP 10022 → node 192.168.1.10:51820`. Opening a firewall port alone does not create this forwarding rule.
+
+The guide defaults the public UDP endpoint port to the node's local WireGuard listen port. If they differ, configure UDP forwarding on the router or cloud network from the public port to the access node's reachable private IP and listen port. For example, forward `public UDP 10022 → node 10.0.0.5:51820`. Opening a firewall port alone does not create this forwarding rule.
+
 ## Step 1: Create an external interface
 
 1. Open **Networking → `home-mesh` → Network interfaces** and click **Create interface**.
@@ -49,6 +53,10 @@ With the tunnel enabled on your phone or laptop:
 
 1. Reach a virtual IP inside the network (such as opening `http://10.88.0.2:8080` or pinging `10.88.0.2`).
 2. In the console, open `iphone-work`'s **Interface details** and inspect **Access node observation**: you should see **Access node → device TX**, **Device → access node RX** byte counts, and a recent handshake time reported by the access node.
+
+If the phone's sent bytes keep increasing while received bytes stay at zero, or there is no recent handshake, the public UDP handshake has not reached the access node. Check the client's public `Endpoint` port, the node's local listen port, the UDP protocol in the cloud security group, and the forwarding target. The interface overview also shows the required mapping when its public UDP port differs from the local listener.
+
+If the phone's sent bytes keep increasing while received bytes stay at zero, or there is no recent handshake, the public UDP handshake has not reached the access node. Check the client's public `Endpoint` port, the node's local listen port, the UDP protocol in the cloud security group, and the forwarding target. The interface overview also shows the required mapping when its public UDP port differs from the local listener.
 
 > [!TIP]
 > The exported `AllowedIPs` automatically covers both the network CIDR and any **Advertised routes** declared by other members, so an external client can reach remote LAN subnets as well once subnet routing is configured (see [Access Remote LAN Subnets](./subnets)).

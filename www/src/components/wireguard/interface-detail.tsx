@@ -43,6 +43,7 @@ import { WGSelect } from "./controls"
 import {
   readWireGuardSetupKind,
   wireGuardUDPAddress,
+  wireGuardUDPPortForwardingMismatches,
 } from "@/lib/wireguard-setup"
 import { AccessPointCheck } from "./access-point-check"
 import { ApiError } from "@/lib/api/request"
@@ -128,6 +129,10 @@ function InterfaceDetailContent({
   const displayConfig = agent.data
     ? { ...config, displayName: agent.data.name }
     : config
+  const udpPortForwardingMismatches =
+    config.memberKind === "external"
+      ? []
+      : wireGuardUDPPortForwardingMismatches(config)
   // 从本接口所在的网络进入时，保留「组网 › 网络名」两级。
   const backUrl = parseLocalPath(back.to)
   const fromNetwork =
@@ -183,7 +188,7 @@ function InterfaceDetailContent({
         <section className="flex flex-col gap-4 surface-panel p-4">
           <h2 className="text-section">{t("wgSetup.entryCreated")}</h2>
           <p className="text-body color-muted">
-            {t("wgSetup.entryCreatedHelp")}
+            {t("wgSetup.entryCreatedHelp", { port: config.listenPort })}
           </p>
           <AccessPointCheck config={config} />
           <Button
@@ -222,6 +227,26 @@ function InterfaceDetailContent({
         </ScrollableTabsList>
         <TabsContent value="overview">
           <div className="flex min-w-0 flex-col gap-4">
+            {!!udpPortForwardingMismatches.length && (
+              <section
+                role="status"
+                className="flex min-w-0 flex-col gap-3 rounded-lg border border-warning/40 bg-warning/5 p-4"
+              >
+                <h2 className="text-section">
+                  {t("wg.portForwardingTitle")}
+                </h2>
+                {udpPortForwardingMismatches.map((mismatch) => (
+                  <p key={`${mismatch.host}:${mismatch.publicPort}`} className="text-ui">
+                    {t("wg.portForwardingMismatch", mismatch)}
+                  </p>
+                ))}
+                <p className="text-ui color-muted">
+                  {t("wg.portForwardingHelp", {
+                    listenPort: config.listenPort,
+                  })}
+                </p>
+              </section>
+            )}
             <OverviewSection title={t("common.basicInformation")}>
               <InformationFields>
                 <InformationField label={t("wg.type")}>

@@ -333,6 +333,11 @@ export function InterfaceSetupForm({
                       port: config.listenPort || 51820,
                     })}
                   </p>
+                  <p className="text-ui color-muted">
+                    {t("wgSetup.entryPortMappingHelp", {
+                      port: config.listenPort || 51820,
+                    })}
+                  </p>
                 </>
               )}
               <ConfigurationLayout
