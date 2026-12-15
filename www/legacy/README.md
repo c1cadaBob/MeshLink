@@ -1,40 +1,42 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# 旧版前端说明
 
-## Getting Started
+此目录保留了使用 [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app) 创建的旧版 [Next.js](https://nextjs.org/) 项目，仅供参考，不参与当前应用的构建。当前前端的开发与构建说明见 [MeshLink Web 文档](../README.md)。以下内容为旧版项目的说明。
 
-First, run the development server:
+## 开始使用
+
+在旧版项目环境中启动开发服务器：
 
 ```bash
 npm run dev
-# or
+# 或
 yarn dev
-# or
+# 或
 pnpm dev
-# or
+# 或
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+在浏览器中打开 [http://localhost:3000](http://localhost:3000) 查看页面。
 
-You can start editing the page by modifying `pages/index.tsx`. The page auto-updates as you edit the file.
+修改 `pages/index.tsx` 即可编辑页面，保存文件后页面会自动更新。
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.ts`.
+可通过 [http://localhost:3000/api/hello](http://localhost:3000/api/hello) 访问 [API 路由](https://nextjs.org/docs/api-routes/introduction)，对应接口可在 `pages/api/hello.ts` 中修改。
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+`pages/api` 目录映射到 `/api/*`，其中的文件会被视为 [API 路由](https://nextjs.org/docs/api-routes/introduction)，不作为 React 页面处理。
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+旧版项目使用 [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) 自动优化并加载 Google Fonts 中的 Inter 字体。
 
-## Learn More
+## 延伸阅读
 
-To learn more about Next.js, take a look at the following resources:
+了解 Next.js 可参考以下资源：
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- [Next.js 文档](https://nextjs.org/docs)：了解 Next.js 的功能与 API。
+- [学习 Next.js](https://nextjs.org/learn)：交互式 Next.js 教程。
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+也可访问 [Next.js GitHub 仓库](https://github.com/vercel/next.js/)，提交反馈或参与贡献。
 
-## Deploy on Vercel
+## 部署到 Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+旧版 Next.js 应用可部署到 Next.js 团队提供的 [Vercel 平台](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme)。
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+具体步骤见 [Next.js 部署文档](https://nextjs.org/docs/deployment)。

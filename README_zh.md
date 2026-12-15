@@ -8,7 +8,7 @@ MeshLink 基于 [frp-panel](https://github.com/vaalacat/frp-panel) 修改，沿�
 
 > [WireGuard 多跳智能组网功能开发笔记](https://vaala.cat/posts/frp-panel-with-wireguard/) 点开有好玩的 Demo 哦！
 
-中文文档 | [English](./README.md)
+[中文首页](./README.md) | [English](./README_en.md)
 
 <div align="center">
 <a href="https://trendshift.io/repositories/7147" target="_blank"><img src="https://trendshift.io/api/badge/repositories/7147" alt="VaalaCat%2Ffrp-panel | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
@@ -53,11 +53,16 @@ MeshLink 基于 [frp-panel](https://github.com/vaalacat/frp-panel) 修改，沿�
 
 -  邮箱：me@vaala.cat
 
-[NodeSupport](https://github.com/NodeSeekDev/NodeSupport) / [林枫云](https://www.dkdun.cn) 赞助了该项目
+[NodeSupport](https://github.com/NodeSeekDev/NodeSupport) / [DartNode](https://dartnode.com) / [林枫云](https://www.dkdun.cn) 赞助了该项目
 
 <div align="left">
   <a href="https://yxvm.com/">
     <img src="https://github.com/user-attachments/assets/0bd7087a-7994-4caf-a465-a428af19c5aa" width="300" />
+  </a>
+</div>
+<div align="left">
+  <a href="https://dartnode.com">
+    <img src="docs/public/sponsors/dartnode.png" width="300" />
   </a>
 </div>
 <div align="left">

@@ -1,7 +1,7 @@
-# FRP server fork notes
+# FRP 服务端分支维护说明
 
-This package keeps three server source files based on [fatedier/frp v0.65.0](https://github.com/fatedier/frp/tree/v0.65.0/server), under the included Apache 2.0 license. The rest of FRP, including proxy and virtual host routing code, comes from the Go module pinned in `go.mod`.
+本包保留了基于 [fatedier/frp v0.65.0](https://github.com/fatedier/frp/tree/v0.65.0/server) 的三个服务端源文件，并遵循随包附带的 Apache 2.0 许可证。FRP 的其余代码，包括代理和虚拟主机路由，来自 `go.mod` 中锁定版本的 Go 模块。
 
-The local changes retain and close the HTTP server, and close resources if server construction fails. Upstream leaves the HTTP listener open on shutdown and can leave earlier listeners open when a later listener fails, preventing entry restart and rollback. The dependency upgrade to FRP v0.70.1 brings the vulnerable HTTP routing implementation onto its fixed version while preserving this local listener lifecycle behavior.
+本地修改保留了 HTTP 服务实例的引用，以便关闭服务，并在服务端初始化失败时释放已创建的资源。上游实现关闭服务时未释放 HTTP 监听器；如果后续监听器创建失败，先前创建的监听器也可能未被释放，导致入口无法重启或回滚。将 FRP 依赖升级到 v0.70.1 后，HTTP 路由使用已修复漏洞的实现，同时保留本地对监听器生命周期的管理。
 
-When upgrading FRP, compare these files with the new upstream server package and recheck security fixes across both this fork and the module packages it imports. Remove this copy when upstream releases the listeners correctly.
+后续升级 FRP 时，应将这些文件与新版上游服务端包逐一比较，并同时核查本地分支和所导入模块中的安全修复。上游能够正确释放监听器后，再移除此副本。
