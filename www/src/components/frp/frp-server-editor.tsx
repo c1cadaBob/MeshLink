@@ -16,6 +16,7 @@ import {
 import { encodeConfigText, decodeConfigText } from "@/lib/api/frp/config"
 import {
   validateFRPServerForm,
+  supportsGatewaySetup,
   readFRPServerForm,
   buildFRPServerFormConfig,
 } from "@/lib/frp-server-config"
@@ -40,20 +41,6 @@ type Candidate = {
   afterText: string
   changes: { label: string; before: string; after: string }[]
   textLoss: boolean
-}
-const invalidMessages: Record<
-  string,
-  | "ingress.invalid.name"
-  | "ingress.invalid.node"
-  | "ingress.invalid.address"
-  | "ingress.invalid.raw"
-  | "ingress.invalid.ports"
-> = {
-  name: "ingress.invalid.name",
-  node: "ingress.invalid.node",
-  address: "ingress.invalid.address",
-  raw: "ingress.invalid.raw",
-  ports: "ingress.invalid.ports",
 }
 export function FRPServerEditor({
   values,
@@ -97,6 +84,7 @@ export function FRPServerEditor({
     []
   )
   const manual = values.configMode === FRPConfigMode.FRP_CONFIG_MODE_RAW
+  const canGuide = supportsGatewaySetup(values)
   const result =
     feedback?.raw === values.rawText && feedback.format === values.configFormat
       ? feedback.result
@@ -262,31 +250,18 @@ export function FRPServerEditor({
               if (next) setGuided(next === "guided")
             }}
           >
-            <ToggleGroupItem
-              value="guided"
-              disabled={
-                pending ||
-                manual ||
-                values.executionMode !== "node" ||
-                values.connectUrls.length > 1 ||
-                !values.platformAuth
-              }
-            >
+            <ToggleGroupItem value="guided" disabled={pending || !canGuide}>
               {t("setup.guided")}
             </ToggleGroupItem>
             <ToggleGroupItem value="advanced" disabled={pending}>
               {t("setup.advanced")}
             </ToggleGroupItem>
           </ToggleGroup>
-          {!guided &&
-            (manual ||
-              values.executionMode !== "node" ||
-              values.connectUrls.length > 1 ||
-              !values.platformAuth) && (
-              <p className="text-ui color-muted">
-                {t("setup.gatewayAdvancedOnly")}
-              </p>
-            )}
+          {!guided && !canGuide && (
+            <p className="text-ui color-muted">
+              {t("setup.gatewayAdvancedOnly")}
+            </p>
+          )}
         </div>
       )}
       {guided ? (
@@ -304,15 +279,6 @@ export function FRPServerEditor({
           invalid={invalid}
           onChange={change}
         />
-      )}
-      {guided && invalid && (
-        <p role="alert" className="text-ui color-destructive">
-          {t(
-            invalid === "address"
-              ? "setup.gatewayHostInvalid"
-              : invalidMessages[invalid]
-          )}
-        </p>
       )}
       {!guided && (
         <FRPConfigFileSection

@@ -3036,7 +3036,7 @@ func (x *RotateWireGuardKeyRequest) GetWireguardUuid() string {
 type RotateWireGuardKeyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Status        *Status                `protobuf:"bytes,1,opt,name=status,proto3,oneof" json:"status,omitempty"`
-	Conf          *string                `protobuf:"bytes,2,opt,name=conf,proto3,oneof" json:"conf,omitempty"` // external 面板生成模式:轮换后的新 conf;managed 为空
+	Conf          *string                `protobuf:"bytes,2,opt,name=conf,proto3,oneof" json:"conf,omitempty"` // 兼容旧版，轮换后须单独调用 GetExternalDeviceConf 导出
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

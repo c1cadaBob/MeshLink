@@ -17,8 +17,6 @@ Before you start, confirm:
 2. At least one online relay-capable managed interface (Linux recommended) has a reachable `udp://` access endpoint (for example, `node-public / wg0` with `udp://203.0.113.10:51820`).
 3. The official **WireGuard** client is installed on your phone, laptop, or router (`iOS`, `Android`, desktop `wg-quick`, or `RouterOS`).
 
-The guide defaults the public UDP endpoint port to the node's local WireGuard listen port. If they differ, configure UDP forwarding on the router or cloud network from the public port to the access node's reachable private IP and listen port. For example, forward `public UDP 10022 → node 192.168.1.10:51820`. Opening a firewall port alone does not create this forwarding rule.
-
 The guide defaults the public UDP endpoint port to the node's local WireGuard listen port. If they differ, configure UDP forwarding on the router or cloud network from the public port to the access node's reachable private IP and listen port. For example, forward `public UDP 10022 → node 10.0.0.5:51820`. Opening a firewall port alone does not create this forwarding rule.
 
 ## Step 1: Create an external interface
@@ -35,7 +33,7 @@ The guide defaults the public UDP endpoint port to the node's local WireGuard li
 ## Step 2: Export and import the configuration
 
 1. Open the details page for `iphone-work`.
-2. Click **Generate device configuration**. After acknowledging that the bundle contains a private key, the dialog shows:
+2. Click **Generate QR code and configuration**. The page clears this export after two minutes or when you switch away. Protect downloaded files and anything you copy to your clipboard. The export includes the following items.
    - Standard `[Interface]` and `[Peer]` text with your keys, `AllowedIPs`, and `Endpoint`;
    - A QR code for mobile apps;
    - A **Download** button for the `.conf` file.
@@ -45,18 +43,20 @@ The guide defaults the public UDP endpoint port to the node's local WireGuard li
    - **RouterOS**: copy the `[Interface]` and `[Peer]` fields into your router configuration.
 
 > [!IMPORTANT]
-> Because external clients do not connect to the control plane, configuration updates are not pushed automatically. Whenever network settings, the access node's endpoint, or advertised routes change, return to the interface details and click **Generate device configuration** again to update your device.
+> Because external clients do not connect to the control plane, configuration updates are not pushed automatically. Whenever network settings, the access node's endpoint, or advertised routes change, return to the interface details and click **Generate QR code and configuration** again to update your device.
 
 ## Step 3: Verify connectivity
 
-With the tunnel enabled on your phone or laptop:
+In **Device connection check**, select **Start check**. Wait for the first sample from the access node. On a mobile connection, switch the tunnel off and back on, then open the target service, for example `http://10.88.0.2:8080`. The console requests a fresh reading about every four seconds for up to one minute.
 
-1. Reach a virtual IP inside the network (such as opening `http://10.88.0.2:8080` or pinging `10.88.0.2`).
-2. In the console, open `iphone-work`'s **Interface details** and inspect **Access node observation**: you should see **Access node → device TX**, **Device → access node RX** byte counts, and a recent handshake time reported by the access node.
+| Result | What to check |
+| --- | --- |
+| No live report or missing peer | Confirm the access node is online, its interface is running and the configuration has been applied. Retry to start a new sample window. |
+| No new handshake | Verify the public UDP endpoint, forwarding rule, firewall and current keys. An existing session may have no new handshake during a short check. |
+| One-way traffic | RX is traffic from the device to the access node. TX is the reverse direction. Check allowed addresses and return routes. |
+| New handshake and traffic in both directions | Keepalives also count as traffic. Verify the actual page or service response on the device. Check the protocol, listening address and port if it fails. |
 
-If the phone's sent bytes keep increasing while received bytes stay at zero, or there is no recent handshake, the public UDP handshake has not reached the access node. Check the client's public `Endpoint` port, the node's local listen port, the UDP protocol in the cloud security group, and the forwarding target. The interface overview also shows the required mapping when its public UDP port differs from the local listener.
-
-If the phone's sent bytes keep increasing while received bytes stay at zero, or there is no recent handshake, the public UDP handshake has not reached the access node. Check the client's public `Endpoint` port, the node's local listen port, the UDP protocol in the cloud security group, and the forwarding target. The interface overview also shows the required mapping when its public UDP port differs from the local listener.
+If the configuration changes or counters reset, refresh the device page and start a new check.
 
 > [!TIP]
 > The exported `AllowedIPs` automatically covers both the network CIDR and any **Advertised routes** declared by other members, so an external client can reach remote LAN subnets as well once subnet routing is configured (see [Access Remote LAN Subnets](./subnets)).
@@ -65,5 +65,5 @@ If the phone's sent bytes keep increasing while received bytes stay at zero, or 
 
 If a device is lost or its configuration leaks, revoke it in the console instead of only deleting the profile on the device:
 
-- **Rotate keys**: For external interfaces created with **Panel generated key**, click **Rotate key** on the interface details page. The old `.conf` stops working immediately; generate and install a new configuration if the device still needs access. *(Records created with **Existing public key** cannot rotate keys in the panel—delete and recreate the record instead.)*
+- **Rotate keys**: For external interfaces created with **Panel generated key**, click **Rotate key** on the interface details page. The old configuration stops working once the access node applies the new key. Generate and install a new configuration if the device still needs access. *(Records created with **Existing public key** cannot rotate keys in the panel—delete and recreate the record instead.)*
 - **Remove access permanently**: Delete the external interface from **Network interfaces**. Its peer authorization is removed from the access node and routes are recalculated.

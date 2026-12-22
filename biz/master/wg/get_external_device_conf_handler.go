@@ -3,6 +3,8 @@ package wg
 import (
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,12 +22,7 @@ import (
 // wg-quick conf 里 PrivateKey 留占位符,提示用户自行替换(spec §5.3)。
 const PlaceholderExternalPrivateKey = "REPLACE_WITH_YOUR_PRIVATE_KEY"
 
-// networkMembersUpdatedSince 判断 networkMembers(网络内全部成员,含 dev 自身)里是否有任意
-// 一行在 since 之后有更新。不排除 dev 自身:GenExternalDeviceConf 落库时,ConfGeneratedAt
-// 恒等于同一次 UpdateWireGuardConfGeneratedAt 写入的、来自本次 Save 的 dev 自己的 UpdatedAt
-// (而不是独立的 time.Now() 捕获,见 GenExternalDeviceConf 尾部注释),因此 dev 自己永远不会
-// After(自己的 ConfGeneratedAt)——"相等"不满足 After 语义,天然不需要也不能排除自身:排除
-// 会导致设备自身的合法变更(如 spec §11 更换接入点)永远无法让 conf 被判定为过期。
+// 导出本身不修改设备版本。设备和同网成员的后续变更都会使上次导出过期。
 func networkMembersUpdatedSince(networkMembers []*models.WireGuard, since time.Time) bool {
 	for _, m := range networkMembers {
 		if m.UpdatedAt.After(since) {
@@ -45,11 +42,28 @@ func externalConfStale(dev *models.WireGuard, networkMembers []*models.WireGuard
 	return networkMembersUpdatedSince(networkMembers, *dev.ConfGeneratedAt)
 }
 
+// 旧记录的空成员类型等同于 managed。导出不要求此刻在线。
+func externalAccessPointMatches(dev, ap *models.WireGuard) bool {
+	return ap != nil && ap.NetworkID == dev.NetworkID && (ap.MemberKind == "" || ap.MemberKind == defs.WGMemberManaged) &&
+		ap.AgentIDOrEmpty() != "" && ap.Name != ""
+}
+
+// 导出与实时验收使用相同的 UDP 入口。原生 WireGuard 客户端不能使用 WS 入口。
+func externalUDPEndpoint(ap *models.WireGuard) *models.Endpoint {
+	for _, ep := range ap.AdvertisedEndpoints {
+		if wgsvc.EndpointTransportName(ep) == defs.TransportUDP {
+			return ep
+		}
+	}
+	return nil
+}
+
 // GenExternalDeviceConf 生成标准 wg-quick 配置(spec §5.3):[Interface] 用设备自己的地址与
 // 私钥(或用户提交公钥模式下的占位符),[Peer] 指向接入点的公钥与 UDP advertised endpoint,
 // AllowedIPs 为网络 CIDR 并入全网其它成员的宣告子网。返回的 stale 表示"本次导出前,库里记录
-// 的上一次导出是否已过期"；成功后刷新 ConfGeneratedAt(Task 15 密钥轮换复用本函数)。
+// 的上一次导出是否已过期"；成功后只刷新 ConfGeneratedAt。
 func GenExternalDeviceConf(ctx *app.Context, userInfo models.UserInfo, wgID uint) (string, bool, error) {
+	genAt := time.Now()
 	q := dao.NewQuery(ctx)
 	dev, err := q.GetWireGuardByID(userInfo, wgID)
 	if err != nil {
@@ -63,20 +77,18 @@ func GenExternalDeviceConf(ctx *app.Context, userInfo models.UserInfo, wgID uint
 	if err != nil {
 		return "", false, fmt.Errorf("load access point: %w", err)
 	}
+	if !externalAccessPointMatches(dev, ap) {
+		return "", false, errors.New("external device access point unavailable")
+	}
 	apPub, err := ap.DerivePublicKey()
 	if err != nil {
 		return "", false, err
 	}
-	var apEndpoint string
-	for _, ep := range ap.AdvertisedEndpoints {
-		if wgsvc.EndpointTransportName(ep) == defs.TransportUDP {
-			apEndpoint = fmt.Sprintf("%s:%d", ep.Host, ep.Port)
-			break
-		}
-	}
-	if apEndpoint == "" {
+	ep := externalUDPEndpoint(ap)
+	if ep == nil {
 		return "", false, fmt.Errorf("access point %d has no udp advertised endpoint; configure one before exporting the device conf", ap.ID)
 	}
+	apEndpoint := net.JoinHostPort(strings.Trim(ep.Host, "[]"), strconv.FormatUint(uint64(ep.Port), 10))
 
 	network, err := q.GetNetworkByID(userInfo, dev.NetworkID)
 	if err != nil {
@@ -120,18 +132,7 @@ func GenExternalDeviceConf(ctx *app.Context, userInfo models.UserInfo, wgID uint
 	fmt.Fprintf(&b, "AllowedIPs = %s\n", strings.Join(allowed, ", "))
 	fmt.Fprintf(&b, "PersistentKeepalive = %d\n", defs.DefaultPersistentKeepalive)
 
-	// 不用独立 time.Now() 赋 ConfGeneratedAt(旧实现的问题根源:与 dev 自己的 UpdatedAt 存在
-	// 微秒级不确定的先后差,只能靠"排除自身"硬堵,代价是设备自身的合法变更——如 spec §11
-	// 更换接入点——永远无法让 conf 被判定为过期)。改为让 Save 先跑,读回 gorm 这次 auto
-	// -update-time 回调原地写入 dev.UpdatedAt 的确切值(见 dao.UpdateWireGuardConfGeneratedAt
-	// 注释),原样复制为 ConfGeneratedAt——恒等而不是"晚于",After() 对相等值恒 false。
-	m := dao.NewMutation(ctx)
-	if err := m.UpdateWireGuard(userInfo, dev.ID, dev); err != nil {
-		return "", false, fmt.Errorf("record conf export time: %w", err)
-	}
-	genAt := dev.UpdatedAt
-	dev.ConfGeneratedAt = &genAt
-	if err := m.UpdateWireGuardConfGeneratedAt(userInfo, dev.ID, genAt); err != nil {
+	if err := dao.NewMutation(ctx).UpdateWireGuardConfGeneratedAt(userInfo, dev.ID, dev.UpdatedAt, genAt); err != nil {
 		return "", false, fmt.Errorf("record conf export time: %w", err)
 	}
 	return b.String(), stale, nil
@@ -141,7 +142,7 @@ func GenExternalDeviceConf(ctx *app.Context, userInfo models.UserInfo, wgID uint
 // 设备的 wg-quick conf。
 func GetExternalDeviceConf(ctx *app.Context, req *pb.GetExternalDeviceConfRequest) (*pb.GetExternalDeviceConfResponse, error) {
 	userInfo := common.GetUserInfo(ctx)
-	if !userInfo.Valid() {
+	if userInfo == nil || !userInfo.Valid() {
 		return nil, errors.New("invalid user")
 	}
 	conf, stale, err := GenExternalDeviceConf(ctx, userInfo, uint(req.GetWireguardId()))

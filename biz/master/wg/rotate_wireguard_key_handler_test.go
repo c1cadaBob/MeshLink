@@ -32,7 +32,7 @@ func TestRotateWireGuardKey_ManagedRotatesAndNotifies(t *testing.T) {
 		t.Fatal("successful managed rotation must return a non-empty success status")
 	}
 	if resp.GetConf() != "" {
-		t.Fatalf("expected empty conf for managed member, got:\n%s", resp.GetConf())
+		t.Fatal("expected empty conf for managed member")
 	}
 
 	reloaded, err := dao.NewQuery(ctx).GetWireGuardByID(userInfo, member.ID)
@@ -56,9 +56,8 @@ func TestRotateWireGuardKey_ManagedRotatesAndNotifies(t *testing.T) {
 	}
 }
 
-// 用例2 success/external 面板生成模式(PrivateKey!=""):轮换后 PrivateKey 变化,响应 conf 非空
-// 且含新公钥对应配置(GenExternalDeviceConf 复用,刷新 ConfGeneratedAt,stale 状态自然归位)。
-func TestRotateWireGuardKey_ExternalPanelGeneratedReissuesConf(t *testing.T) {
+// 轮换使旧配置立即过期。只允许显式请求获取新私钥。
+func TestRotateWireGuardKey_ExternalPanelGeneratedRequiresFreshExport(t *testing.T) {
 	ctx, userInfo := newLinkQueryTestCtx(t)
 	network := createTestNetworkForAddress(t, ctx, userInfo, "rot2", "10.0.51.0/24")
 	ap := createTestAccessPoint(t, ctx, userInfo, network.ID, "rotap2", defs.TransportUDP)
@@ -68,9 +67,12 @@ func TestRotateWireGuardKey_ExternalPanelGeneratedReissuesConf(t *testing.T) {
 		t.Fatalf("create external device failed: %v", err)
 	}
 	dev := createResp.GetWireguardConfig()
-	oldPrivateKey := dev.GetPrivateKey()
-	if oldPrivateKey == "" {
-		t.Fatalf("expected panel-generated mode to have a private key before rotation")
+	original, err := dao.NewQuery(ctx).GetWireGuardByID(userInfo, uint(dev.GetId()))
+	if err != nil || original.PrivateKey == "" {
+		t.Fatal("missing original stored credential")
+	}
+	if _, _, err := GenExternalDeviceConf(ctx, userInfo, original.ID); err != nil {
+		t.Fatal("initial export failed")
 	}
 
 	resp, err := RotateWireGuardKey(ctx, &pb.RotateWireGuardKeyRequest{WireguardId: lo32(dev.GetId())})
@@ -82,18 +84,18 @@ func TestRotateWireGuardKey_ExternalPanelGeneratedReissuesConf(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload device failed: %v", err)
 	}
-	if reloaded.PrivateKey == "" || reloaded.PrivateKey == oldPrivateKey {
-		t.Fatalf("expected rotated, non-empty private key, got %q (old %q)", reloaded.PrivateKey, oldPrivateKey)
+	if reloaded.PrivateKey == "" || reloaded.PrivateKey == original.PrivateKey {
+		t.Fatal("expected a rotated private key")
 	}
-
-	if resp.GetConf() == "" {
-		t.Fatalf("expected non-empty conf for external panel-generated rotation")
+	if resp.GetConf() != "" || reloaded.ConfGeneratedAt != nil {
+		t.Fatal("rotation must invalidate the previous export without disclosing the new key")
 	}
-	if !strings.Contains(resp.GetConf(), "PrivateKey = "+reloaded.PrivateKey+"\n") {
-		t.Fatalf("expected conf to contain rotated private key, got:\n%s", resp.GetConf())
+	if err := dao.NewMutation(ctx).UpdateWireGuardConfGeneratedAt(userInfo, original.ID, original.UpdatedAt, time.Now()); err == nil {
+		t.Fatal("an in-flight export cannot mark a rotated key as current")
 	}
-	if reloaded.ConfGeneratedAt == nil {
-		t.Fatalf("expected ConfGeneratedAt to be refreshed by rotation")
+	conf, err := GetExternalDeviceConf(ctx, &pb.GetExternalDeviceConfRequest{WireguardId: &dev.Id})
+	if err != nil || !strings.Contains(conf.GetConf(), "PrivateKey = "+reloaded.PrivateKey+"\n") {
+		t.Fatal("explicit export must contain the rotated key")
 	}
 }
 

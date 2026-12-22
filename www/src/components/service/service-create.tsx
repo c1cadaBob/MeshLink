@@ -51,11 +51,7 @@ export function ServiceCreate({ worker }: { worker?: Worker } = {}) {
       key={`${user?.tenantID}:${user?.userID}:${worker?.workerId ?? ""}:${agentId}:${serverId}:${clientId}:${preset ?? ""}`}
       preset={preset}
       startGuided={
-        !worker &&
-        !clientId &&
-        params.get("setup") !== "advanced" &&
-        !!preset &&
-        preset !== "private"
+        !worker && !clientId && params.get("setup") !== "advanced" && !!preset
       }
       agentId={agentId}
       serverId={serverId}
@@ -162,7 +158,15 @@ function ServiceCreateContent({
     <PageLayout
       title={t(worker ? "worker.publishTitle" : "service.new")}
       back={back}
-      description={preset ? t("connectionGuide.serviceDraftHelp") : undefined}
+      description={
+        preset
+          ? t(
+              preset === "private"
+                ? "connectionGuide.privateHelp"
+                : "connectionGuide.serviceDraftHelp"
+            )
+          : undefined
+      }
       actions={
         !createdId && (
           <Button
@@ -206,7 +210,14 @@ function ServiceCreateContent({
         <ServiceEditor
           formId="service-create"
           guided={guided}
-          onGuidedChange={startGuided ? setGuided : undefined}
+          onGuidedChange={
+            startGuided
+              ? (next) => {
+                  if (next) setSetupStep(0)
+                  setGuided(next)
+                }
+              : undefined
+          }
           setupPurpose={preset}
           setupStep={setupStep}
           onSetupStepChange={setSetupStep}

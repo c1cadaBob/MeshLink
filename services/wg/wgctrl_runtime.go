@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
@@ -15,7 +16,6 @@ import (
 // 是标准 base64。两种编码都要能命中 fillRuntimeMapsFromDirectory 的匹配表(见该函数注释)。
 func wgtypesDeviceToPB(dev *wgtypes.Device) *pb.WGDeviceRuntimeInfo {
 	info := &pb.WGDeviceRuntimeInfo{
-		PrivateKey:    dev.PrivateKey.String(),
 		ListenPort:    uint32(dev.ListenPort),
 		InterfaceName: dev.Name,
 		Peers:         make([]*pb.WGPeerRuntimeInfo, 0, len(dev.Peers)),
@@ -113,7 +113,12 @@ func fillRuntimeMapsFromDirectory(info *pb.WGDeviceRuntimeInfo, peerDirectory ma
 		if info.PeerConfigMap == nil {
 			info.PeerConfigMap = make(map[string]*pb.WireGuardPeerConfig)
 		}
-		info.PeerConfigMap[peerRuntimeInfo.PublicKey] = peerConfig.WireGuardPeerConfig
+		cfg := peerConfig.WireGuardPeerConfig
+		if cfg.GetPresharedKey() != "" {
+			cfg = proto.CloneOf(cfg)
+			cfg.PresharedKey = ""
+		}
+		info.PeerConfigMap[peerRuntimeInfo.PublicKey] = cfg
 		peerRuntimeInfo.AgentId = peerConfig.GetAgentId()
 	}
 }

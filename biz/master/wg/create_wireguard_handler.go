@@ -102,9 +102,8 @@ func CreateWireGuard(ctx *app.Context, req *pb.CreateWireGuardRequest) (*pb.Crea
 	wgModel.UserId = uint32(userInfo.GetUserID())
 	wgModel.TenantId = uint32(userInfo.GetTenantID())
 	wgModel.PrivateKey = keys.PrivateKeyBase64
+	wgModel.PublicKey = ""
 	wgModel.DisplayName = displayName
-
-	log.Debugf("create wireguard with config: %+v", wgModel)
 
 	// behavior change: empty local_address is allocated in the same transaction as insert.
 	if err := createWireGuardWithAddress(ctx, userInfo, wgModel, cfg.GetLocalAddress()); err != nil {
@@ -222,7 +221,7 @@ func emitCreateWireGuardEventToAgent(ctx *app.Context, peer *models.WireGuard, p
 		return errors.New("invalid user")
 	}
 
-	cfg := peer.ToPB()
+	cfg := peer.ToAgentPB()
 	cfg.Peers = peerConfigs
 	cfg.Adjs = adjsToPB(adjs)
 	resp := &pb.CreateWireGuardResponse{}
@@ -249,7 +248,7 @@ func emitPatchWireGuardEventToAgent(ctx *app.Context, peer *models.WireGuard, pe
 		return errors.New("invalid user")
 	}
 
-	cfg := peer.ToPB()
+	cfg := peer.ToAgentPB()
 	cfg.Peers = peerConfigs
 	cfg.Adjs = adjsToPB(adjs)
 

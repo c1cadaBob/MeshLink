@@ -834,7 +834,7 @@ export interface RotateWireGuardKeyResponse {
     /**
      * @generated from protobuf field: optional string conf = 2
      */
-    conf?: string; // external 面板生成模式:轮换后的新 conf;managed 为空
+    conf?: string; // 兼容旧版，轮换后须单独调用 GetExternalDeviceConf 导出
 }
 /**
  * @generated from protobuf message api_wireguard.DiagnoseNetworkRequest

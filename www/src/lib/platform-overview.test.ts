@@ -5,6 +5,7 @@ import {
   bucketStartMs,
   buildOverviewFrpLinks,
   overviewAttention,
+  overviewBuilds,
   overviewKPIs,
   overviewLoad,
   overviewLocations,
@@ -29,6 +30,35 @@ import {
   type AgentMetrics,
 } from "./pb/types_agent"
 import { FRPDesiredState } from "./pb/types_frp"
+
+test("仅比较同一快照中的在线节点，开发版也能区分 FRP 和提交差异", () => {
+  const base = {
+    online: true,
+    programVersion: "dev",
+    frpVersion: "0.70.1",
+    buildRevision: "abcdef123456",
+  }
+  const data = GetPlatformOverviewResponse.create({
+    masterVersion: "dev",
+    masterFrpVersion: base.frpVersion,
+    masterBuildRevision: base.buildRevision,
+    agents: [
+      { connection: base },
+      { connection: { ...base, frpVersion: "0.65.0" } },
+      { connection: { ...base, buildRevision: "abcdef123457" } },
+      { connection: { online: true } },
+      { connection: { ...base, buildRevision: "unknown" } },
+      { connection: { ...base, buildRevision: "abcdef1" } },
+      { connection: { online: false, frpVersion: "0.65.0" } },
+      {},
+    ],
+  })
+  assert.deepEqual(overviewBuilds(data), { different: 2, unknown: 3 })
+  assert.deepEqual(
+    overviewBuilds(GetPlatformOverviewResponse.create({ agents: data.agents })),
+    { different: 0, unknown: 6 }
+  )
+})
 
 test("首页四格使用快照时间统计运行接口和需关注节点", () => {
   const data = GetPlatformOverviewResponse.create({

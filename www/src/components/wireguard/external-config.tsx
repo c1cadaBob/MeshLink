@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
@@ -18,49 +18,71 @@ import { Button } from "@/components/ui/button"
 
 export function ExternalConfig({
   config,
-  autoReveal = false,
+  focusOnOpen = false,
 }: {
   config: WireGuardConfig
-  autoReveal?: boolean
+  focusOnOpen?: boolean
 }) {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const [visible, setVisible] = useState(true)
-  const started = useRef(false)
+  const [bundle, setBundle] = useState<{ text: string; identity: string }>()
+  const active = useRef<AbortController | null>(null)
+  const exportButton = useRef<HTMLButtonElement>(null)
+  const hide = useCallback(() => {
+    active.current?.abort()
+    active.current = null
+    setBundle(undefined)
+  }, [])
   const exportConfig = useMutation({
     mutationKey: ["wireguard", "export", config.uuid],
     retry: false,
     gcTime: 0,
-    mutationFn: async () => {
+    mutationFn: async ({ signal }: AbortController) => {
       const before = externalConfigIdentity(config)
       const response = await getExternalDeviceConf(
-        GetExternalDeviceConfRequest.create({ wireguardUuid: config.uuid })
+        GetExternalDeviceConfRequest.create({ wireguardUuid: config.uuid }),
+        { signal }
       )
+      if (signal.aborted) return
       if (!response.conf) throw new Error(t("wgSetup.emptyConfig"))
-      // 导出会更新服务端生成时间，读取最新资源再展示，避免把旧二维码当作当前配置。
+      // 导出会更新服务端生成时间。只把新鲜的配置放在当前组件，避免密钥进入 Query 缓存。
       const current = await client.fetchQuery(
         interfaceDetailOptions(config.uuid)
       )
+      if (signal.aborted || document.hidden) return
       if (current.confStale || externalConfigIdentity(current) !== before)
         throw new Error(t("wg.staleExport"))
-      return { text: response.conf, identity: externalConfigIdentity(current) }
+      setBundle({ text: response.conf, identity: before })
     },
   })
-  const generate = exportConfig.mutate
   useEffect(() => {
-    if (autoReveal && config.privateKey && !started.current) {
-      started.current = true
-      generate()
+    // 分享、刷新或重新进入页面只能定位按钮，绝不触发密钥导出。
+    if (focusOnOpen) exportButton.current?.focus()
+  }, [focusOnOpen])
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) hide()
     }
-  }, [autoReveal, config.privateKey, generate])
-  const current =
-    exportConfig.data &&
-    exportConfig.data.identity === externalConfigIdentity(config) &&
-    !config.confStale
-  const text = current && visible ? exportConfig.data?.text : undefined
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    window.addEventListener("pagehide", hide)
+    return () => {
+      active.current?.abort()
+      document.removeEventListener("visibilitychange", onVisibilityChange)
+      window.removeEventListener("pagehide", hide)
+    }
+  }, [hide])
+  const identity = externalConfigIdentity(config)
+  useEffect(() => {
+    if (!bundle) return
+    const expired = bundle.identity !== identity || config.confStale
+    const timer = window.setTimeout(hide, expired ? 0 : 120_000)
+    return () => window.clearTimeout(timer)
+  }, [bundle, identity, config.confStale, hide])
+  const text =
+    bundle?.identity === identity && !config.confStale ? bundle.text : undefined
   const qrSupported =
     !!text &&
-    !!config.privateKey &&
+    !!config.panelManagedKey &&
     new TextEncoder().encode(text).length <= 2200
   return (
     <OverviewSection title={t("wgSetup.scanTitle")}>
@@ -120,22 +142,24 @@ export function ExternalConfig({
           {t("wg.staleExport")}
         </p>
       )}
-      {!config.privateKey && (
+      {!config.panelManagedKey && (
         <p className="text-body color-warning">{t("wgSetup.byok")}</p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
+          ref={exportButton}
           disabled={exportConfig.isPending}
           onClick={() => {
-            setVisible(true)
-            generate()
+            hide()
+            active.current = new AbortController()
+            exportConfig.mutate(active.current)
           }}
         >
           <QrCodeIcon data-icon="inline-start" />
-          {t(config.privateKey ? "wgSetup.showQR" : "wg.openExport")}
+          {t(config.panelManagedKey ? "wgSetup.showQR" : "wg.openExport")}
         </Button>
         {text && (
-          <Button variant="outline" onClick={() => setVisible(false)}>
+          <Button variant="outline" onClick={hide}>
             <EyeOffIcon data-icon="inline-start" />
             {t("wgSetup.hideQR")}
           </Button>
@@ -146,7 +170,9 @@ export function ExternalConfig({
           {t("wgSetup.generating")}
         </p>
       )}
-      {exportConfig.error && <RequestError error={exportConfig.error} />}
+      {exportConfig.error && exportConfig.error.name !== "AbortError" && (
+        <RequestError error={exportConfig.error} />
+      )}
       {text && (
         <div className="grid min-w-0 items-start gap-4 md:grid-cols-[auto_1fr]">
           {qrSupported ? (
@@ -169,7 +195,9 @@ export function ExternalConfig({
             </div>
           ) : (
             <p className="text-body color-muted">
-              {t(config.privateKey ? "wgSetup.qrTooLarge" : "wgSetup.byok")}
+              {t(
+                config.panelManagedKey ? "wgSetup.qrTooLarge" : "wgSetup.byok"
+              )}
             </p>
           )}
           <div className="flex min-w-0 flex-col gap-3">

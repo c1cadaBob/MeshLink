@@ -43,7 +43,9 @@ func GetWireGuardRuntimeInfo(ctx *app.Context, req *pb.GetWireGuardRuntimeInfoRe
 	}
 
 	if wgRecord.MemberKind == defs.WGMemberExternal {
-		return externalRuntimeInfo(ctx, wgRecord, names)
+		resp, err := externalRuntimeInfo(ctx, wgRecord, names)
+		redactRuntimeSecrets(resp.GetWgDeviceRuntimeInfo())
+		return resp, err
 	}
 
 	resp := &pb.GetWireGuardRuntimeInfoResponse{}
@@ -58,8 +60,27 @@ func GetWireGuardRuntimeInfo(ctx *app.Context, req *pb.GetWireGuardRuntimeInfoRe
 		fillRuntimeDisplayNames(info, uint32(wgRecord.ID), names)
 	}
 
-	log.Debugf("get wireguard runtime info success with agentID: [%s], interfaceName: [%s], runtimeInfo: [%s]",
-		wgRecord.AgentIDOrEmpty(), wgRecord.Name, resp.GetWgDeviceRuntimeInfo().String())
-
+	redactRuntimeSecrets(resp.GetWgDeviceRuntimeInfo())
 	return resp, nil
+}
+
+// 兼容仍会上报密钥的旧节点。只修改本次 RPC 返回值或已复制的外部设备观测，
+// 不把未定义的 UAPI 扩展字段带入面板与运行缓存。
+func redactRuntimeSecrets(info *pb.WGDeviceRuntimeInfo) {
+	if info == nil {
+		return
+	}
+	info.PrivateKey = ""
+	info.Extra = nil
+	for _, peer := range info.Peers {
+		if peer != nil {
+			peer.PresharedKey = ""
+			peer.Extra = nil
+		}
+	}
+	for _, peer := range info.PeerConfigMap {
+		if peer != nil {
+			peer.PresharedKey = ""
+		}
+	}
 }

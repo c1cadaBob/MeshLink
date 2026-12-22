@@ -29,6 +29,9 @@ func TestWgtypesDeviceToPB(t *testing.T) {
 		}},
 	}
 	got := wgtypesDeviceToPB(dev)
+	if got.GetPrivateKey() != "" {
+		t.Fatal("kernel runtime must not include device private keys")
+	}
 	if got.GetInterfaceName() != "wg0" || got.GetListenPort() != 51820 {
 		t.Fatalf("device fields: %+v", got)
 	}
@@ -220,5 +223,26 @@ func TestConfigNeedsRecreate_WSPortFollowingUDPNotAChange(t *testing.T) {
 	}
 	if !configNeedsRecreate(cfg(legacy), cfg(moved)) {
 		t.Fatal("跟随 UDP（0）改成独立端口也是真实变化，必须重建")
+	}
+}
+
+func TestEmbeddedRuntimeNeverReportsCredentials(t *testing.T) {
+	info, err := ParseWGRunningInfo("private_key=ignored\nlisten_port=99\npublic_key=peer\npreshared_key=ignored\ntx_bytes=7\n\n")
+	if err != nil || info.GetListenPort() != 99 || len(info.GetPeers()) != 1 || info.Peers[0].GetTxBytes() != 7 {
+		t.Fatal("missing embedded runtime counters")
+	}
+	if info.GetPrivateKey() != "" || info.Peers[0].GetPresharedKey() != "" || len(info.GetExtra()) != 0 || len(info.Peers[0].GetExtra()) != 0 {
+		t.Fatal("embedded runtime must not include credentials")
+	}
+	key, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := key.PublicKey().String()
+	info.Peers[0].PublicKey = pub
+	cfg := &pb.WireGuardPeerConfig{PublicKey: pub, PresharedKey: "placeholder"}
+	fillRuntimeMapsFromDirectory(info, map[uint32]*pb.WireGuardPeerConfig{1: cfg}, nil, nil)
+	if got := info.PeerConfigMap[pub]; got == nil || got.GetPresharedKey() != "" || cfg.GetPresharedKey() == "" {
+		t.Fatal("redaction must leave the live peer configuration untouched")
 	}
 }

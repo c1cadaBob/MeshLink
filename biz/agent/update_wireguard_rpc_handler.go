@@ -40,8 +40,6 @@ func UpdateWireGuard(ctx *app.Context, req *pb.UpdateWireGuardRequest) (*pb.Upda
 func AddPeer(ctx *app.Context, wgSvc app.WireGuard, req *pb.UpdateWireGuardRequest) (*pb.UpdateWireGuardResponse, error) {
 	log := ctx.Logger().WithField("op", "AddPeer")
 
-	log.Debugf("add peer, peer_config: %+v", req.GetWireguardConfig().GetPeers())
-
 	// 主链路：先更新 adjs（保证后续 wg 内部的预连接/清理逻辑使用最新拓扑）
 	if err := updateAdjsFirst(log, wgSvc, req); err != nil {
 		return nil, err
@@ -58,8 +56,6 @@ func AddPeer(ctx *app.Context, wgSvc app.WireGuard, req *pb.UpdateWireGuardReque
 
 func RemovePeer(ctx *app.Context, wgSvc app.WireGuard, req *pb.UpdateWireGuardRequest) (*pb.UpdateWireGuardResponse, error) {
 	log := ctx.Logger().WithField("op", "RemovePeer")
-
-	log.Debugf("remove peer, peer_config: %+v", req.GetWireguardConfig().GetPeers())
 
 	// 主链路：先更新 adjs（保证后续 wg 内部的预连接/清理逻辑使用最新拓扑）
 	if err := updateAdjsFirst(log, wgSvc, req); err != nil {
@@ -78,8 +74,6 @@ func RemovePeer(ctx *app.Context, wgSvc app.WireGuard, req *pb.UpdateWireGuardRe
 func UpdatePeer(ctx *app.Context, wgSvc app.WireGuard, req *pb.UpdateWireGuardRequest) (*pb.UpdateWireGuardResponse, error) {
 	log := ctx.Logger().WithField("op", "UpdatePeer")
 
-	log.Debugf("update peer, peer_config: %+v", req.GetWireguardConfig().GetPeers())
-
 	// 主链路：先更新 adjs（保证后续 wg 内部的预连接/清理逻辑使用最新拓扑）
 	if err := updateAdjsFirst(log, wgSvc, req); err != nil {
 		return nil, err
@@ -96,8 +90,6 @@ func UpdatePeer(ctx *app.Context, wgSvc app.WireGuard, req *pb.UpdateWireGuardRe
 
 func PatchPeers(ctx *app.Context, wgSvc app.WireGuard, req *pb.UpdateWireGuardRequest) (*pb.UpdateWireGuardResponse, error) {
 	log := ctx.Logger().WithField("op", "PatchPeers")
-
-	log.Debugf("patch peers, peer_config: %+v", req.GetWireguardConfig().GetPeers())
 
 	// 主链路：先更新 adjs（保证后续 wg 内部的预连接/清理逻辑使用最新拓扑）
 	if err := updateAdjsFirst(log, wgSvc, req); err != nil {

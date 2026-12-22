@@ -40,6 +40,8 @@ frp-panel dial <node-id> \
 
 ## Upgrading nodes
 
+Compare the program version, embedded FRP version and build commit in the Master overview and agent list. Two development builds can contain different FRP versions. Older agents can reconnect without reporting these fields. Offline agents are excluded from the comparison.
+
 ### Option 1: Remote upgrade from the console (binary / service installs)
 
 In **Nodes**:

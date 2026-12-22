@@ -1066,24 +1066,26 @@ func (x *OverviewWGLink) GetDirect() bool {
 }
 
 type GetPlatformOverviewResponse struct {
-	state             protoimpl.MessageState      `protogen:"open.v1"`
-	Status            *Status                     `protobuf:"bytes,1,opt,name=status,proto3,oneof" json:"status,omitempty"`
-	CapturedAtMs      int64                       `protobuf:"varint,2,opt,name=captured_at_ms,json=capturedAtMs,proto3" json:"captured_at_ms,omitempty"`
-	Agents            []*AgentInfo                `protobuf:"bytes,3,rep,name=agents,proto3" json:"agents,omitempty"`
-	Clients           []*OverviewClient           `protobuf:"bytes,4,rep,name=clients,proto3" json:"clients,omitempty"`
-	Servers           []*OverviewServer           `protobuf:"bytes,5,rep,name=servers,proto3" json:"servers,omitempty"`
-	ServiceCount      int64                       `protobuf:"varint,6,opt,name=service_count,json=serviceCount,proto3" json:"service_count,omitempty"`
-	WorkerCount       int64                       `protobuf:"varint,7,opt,name=worker_count,json=workerCount,proto3" json:"worker_count,omitempty"`
-	NetworkCount      int64                       `protobuf:"varint,8,opt,name=network_count,json=networkCount,proto3" json:"network_count,omitempty"`
-	InterfaceCount    int64                       `protobuf:"varint,9,opt,name=interface_count,json=interfaceCount,proto3" json:"interface_count,omitempty"`
-	MasterVersion     string                      `protobuf:"bytes,10,opt,name=master_version,json=masterVersion,proto3" json:"master_version,omitempty"`
-	LoadSeries        []*OverviewLoadBucket       `protobuf:"bytes,11,rep,name=load_series,json=loadSeries,proto3" json:"load_series,omitempty"`
-	WorkerDeployments []*OverviewWorkerDeployment `protobuf:"bytes,12,rep,name=worker_deployments,json=workerDeployments,proto3" json:"worker_deployments,omitempty"`
-	Interfaces        []*OverviewInterface        `protobuf:"bytes,13,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
-	WgLinks           []*OverviewWGLink           `protobuf:"bytes,14,rep,name=wg_links,json=wgLinks,proto3" json:"wg_links,omitempty"`
-	MasterLocation    *GeoLocation                `protobuf:"bytes,15,opt,name=master_location,json=masterLocation,proto3,oneof" json:"master_location,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state               protoimpl.MessageState      `protogen:"open.v1"`
+	Status              *Status                     `protobuf:"bytes,1,opt,name=status,proto3,oneof" json:"status,omitempty"`
+	CapturedAtMs        int64                       `protobuf:"varint,2,opt,name=captured_at_ms,json=capturedAtMs,proto3" json:"captured_at_ms,omitempty"`
+	Agents              []*AgentInfo                `protobuf:"bytes,3,rep,name=agents,proto3" json:"agents,omitempty"`
+	Clients             []*OverviewClient           `protobuf:"bytes,4,rep,name=clients,proto3" json:"clients,omitempty"`
+	Servers             []*OverviewServer           `protobuf:"bytes,5,rep,name=servers,proto3" json:"servers,omitempty"`
+	ServiceCount        int64                       `protobuf:"varint,6,opt,name=service_count,json=serviceCount,proto3" json:"service_count,omitempty"`
+	WorkerCount         int64                       `protobuf:"varint,7,opt,name=worker_count,json=workerCount,proto3" json:"worker_count,omitempty"`
+	NetworkCount        int64                       `protobuf:"varint,8,opt,name=network_count,json=networkCount,proto3" json:"network_count,omitempty"`
+	InterfaceCount      int64                       `protobuf:"varint,9,opt,name=interface_count,json=interfaceCount,proto3" json:"interface_count,omitempty"`
+	MasterVersion       string                      `protobuf:"bytes,10,opt,name=master_version,json=masterVersion,proto3" json:"master_version,omitempty"`
+	LoadSeries          []*OverviewLoadBucket       `protobuf:"bytes,11,rep,name=load_series,json=loadSeries,proto3" json:"load_series,omitempty"`
+	WorkerDeployments   []*OverviewWorkerDeployment `protobuf:"bytes,12,rep,name=worker_deployments,json=workerDeployments,proto3" json:"worker_deployments,omitempty"`
+	Interfaces          []*OverviewInterface        `protobuf:"bytes,13,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
+	WgLinks             []*OverviewWGLink           `protobuf:"bytes,14,rep,name=wg_links,json=wgLinks,proto3" json:"wg_links,omitempty"`
+	MasterLocation      *GeoLocation                `protobuf:"bytes,15,opt,name=master_location,json=masterLocation,proto3,oneof" json:"master_location,omitempty"`
+	MasterFrpVersion    *string                     `protobuf:"bytes,16,opt,name=master_frp_version,json=masterFrpVersion,proto3,oneof" json:"master_frp_version,omitempty"`
+	MasterBuildRevision *string                     `protobuf:"bytes,17,opt,name=master_build_revision,json=masterBuildRevision,proto3,oneof" json:"master_build_revision,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetPlatformOverviewResponse) Reset() {
@@ -1221,6 +1223,20 @@ func (x *GetPlatformOverviewResponse) GetMasterLocation() *GeoLocation {
 	return nil
 }
 
+func (x *GetPlatformOverviewResponse) GetMasterFrpVersion() string {
+	if x != nil && x.MasterFrpVersion != nil {
+		return *x.MasterFrpVersion
+	}
+	return ""
+}
+
+func (x *GetPlatformOverviewResponse) GetMasterBuildRevision() string {
+	if x != nil && x.MasterBuildRevision != nil {
+		return *x.MasterBuildRevision
+	}
+	return ""
+}
+
 var File_api_user_proto protoreflect.FileDescriptor
 
 const file_api_user_proto_rawDesc = "" +
@@ -1336,7 +1352,7 @@ const file_api_user_proto_rawDesc = "" +
 	"\n" +
 	"latency_ms\x18\x04 \x01(\rR\tlatencyMs\x12 \n" +
 	"\vunreachable\x18\x05 \x01(\bR\vunreachable\x12\x16\n" +
-	"\x06direct\x18\x06 \x01(\bR\x06direct\"\xab\x06\n" +
+	"\x06direct\x18\x06 \x01(\bR\x06direct\"\xc8\a\n" +
 	"\x1bGetPlatformOverviewResponse\x12+\n" +
 	"\x06status\x18\x01 \x01(\v2\x0e.common.StatusH\x00R\x06status\x88\x01\x01\x12$\n" +
 	"\x0ecaptured_at_ms\x18\x02 \x01(\x03R\fcapturedAtMs\x12.\n" +
@@ -1356,9 +1372,13 @@ const file_api_user_proto_rawDesc = "" +
 	"interfaces\x18\r \x03(\v2\x1b.api_user.OverviewInterfaceR\n" +
 	"interfaces\x123\n" +
 	"\bwg_links\x18\x0e \x03(\v2\x18.api_user.OverviewWGLinkR\awgLinks\x12A\n" +
-	"\x0fmaster_location\x18\x0f \x01(\v2\x13.common.GeoLocationH\x01R\x0emasterLocation\x88\x01\x01B\t\n" +
+	"\x0fmaster_location\x18\x0f \x01(\v2\x13.common.GeoLocationH\x01R\x0emasterLocation\x88\x01\x01\x121\n" +
+	"\x12master_frp_version\x18\x10 \x01(\tH\x02R\x10masterFrpVersion\x88\x01\x01\x127\n" +
+	"\x15master_build_revision\x18\x11 \x01(\tH\x03R\x13masterBuildRevision\x88\x01\x01B\t\n" +
 	"\a_statusB\x12\n" +
-	"\x10_master_locationB\aZ\x05../pbb\x06proto3"
+	"\x10_master_locationB\x15\n" +
+	"\x13_master_frp_versionB\x18\n" +
+	"\x16_master_build_revisionB\aZ\x05../pbb\x06proto3"
 
 var (
 	file_api_user_proto_rawDescOnce sync.Once

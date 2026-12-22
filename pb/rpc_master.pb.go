@@ -192,6 +192,8 @@ type AgentRegistration struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ProtocolVersion uint32                 `protobuf:"varint,1,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	ProgramVersion  string                 `protobuf:"bytes,2,opt,name=program_version,json=programVersion,proto3" json:"program_version,omitempty"`
+	FrpVersion      string                 `protobuf:"bytes,3,opt,name=frp_version,json=frpVersion,proto3" json:"frp_version,omitempty"`
+	BuildRevision   string                 `protobuf:"bytes,4,opt,name=build_revision,json=buildRevision,proto3" json:"build_revision,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -236,6 +238,20 @@ func (x *AgentRegistration) GetProtocolVersion() uint32 {
 func (x *AgentRegistration) GetProgramVersion() string {
 	if x != nil {
 		return x.ProgramVersion
+	}
+	return ""
+}
+
+func (x *AgentRegistration) GetFrpVersion() string {
+	if x != nil {
+		return x.FrpVersion
+	}
+	return ""
+}
+
+func (x *AgentRegistration) GetBuildRevision() string {
+	if x != nil {
+		return x.BuildRevision
 	}
 	return ""
 }
@@ -2680,10 +2696,13 @@ var File_rpc_master_proto protoreflect.FileDescriptor
 
 const file_rpc_master_proto_rawDesc = "" +
 	"\n" +
-	"\x10rpc_master.proto\x12\x06master\x1a\fcommon.proto\x1a\x0etypes_wg.proto\x1a\x0ftypes_frp.proto\x1a\x11types_agent.proto\"g\n" +
+	"\x10rpc_master.proto\x12\x06master\x1a\fcommon.proto\x1a\x0etypes_wg.proto\x1a\x0ftypes_frp.proto\x1a\x11types_agent.proto\"\xaf\x01\n" +
 	"\x11AgentRegistration\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12'\n" +
-	"\x0fprogram_version\x18\x02 \x01(\tR\x0eprogramVersion\"<\n" +
+	"\x0fprogram_version\x18\x02 \x01(\tR\x0eprogramVersion\x12\x1f\n" +
+	"\vfrp_version\x18\x03 \x01(\tR\n" +
+	"frpVersion\x12%\n" +
+	"\x0ebuild_revision\x18\x04 \x01(\tR\rbuildRevision\"<\n" +
 	"\x0fAgentRegistered\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\"<\n" +
 	"\fControlError\x12\x12\n" +

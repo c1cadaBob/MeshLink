@@ -30,8 +30,6 @@ func GetWireGuardRuntimeInfo(ctx *app.Context, req *pb.GetWireGuardRuntimeInfoRe
 		return nil, fmt.Errorf("get wireguard runtime info failed: %v", err)
 	}
 
-	log.Debugf("get wireguard runtime info with interface_name: %s, runtimeInfo: %s", interfaceName, runtimeInfo.String())
-
 	return &pb.GetWireGuardRuntimeInfoResponse{
 		Status: &pb.Status{
 			Code:    pb.RespCode_RESP_CODE_SUCCESS,

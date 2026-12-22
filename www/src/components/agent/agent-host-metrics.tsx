@@ -15,6 +15,7 @@ import {
 import { agentMetricsOptions } from "@/lib/query/agent"
 import { cn } from "@/lib/utils"
 import { ResourceUsagePanel } from "./resource-usage"
+import { AgentVersion } from "./agent-version"
 
 // formatUptime 按本地语言分组显示开机时长，保留最大的两个相邻时间单位。
 function formatUptime(seconds: bigint | undefined, language: Locale) {
@@ -103,7 +104,7 @@ export function AgentHostMetrics({
     {
       label: t("metrics.agentVersion"),
       Icon: Tag,
-      value: agent.connection?.programVersion || "—",
+      value: <AgentVersion agent={agent} />,
       muted: !agent.connection?.programVersion,
     },
   ]

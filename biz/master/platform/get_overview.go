@@ -108,7 +108,12 @@ func getPlatformOverview(ctx *app.Context, user models.UserInfo, capturedAt time
 	}
 	// 4. 从当前路由快照汇总账户可见链路。
 	response.WgLinks = wgservice.GetOverviewWGLinks(ctx.GetApp().GetRouteStateCache(), ctx.GetApp().GetNetworkTopologyCache(), resources.WireGuards, visible)
-	response.MasterVersion = conf.GetVersion().GitVersion
+	version := conf.GetVersion()
+	response.MasterVersion = version.GitVersion
+	response.MasterFrpVersion = &version.FRPVersion
+	if version.GitCommit != "" && version.GitCommit != "unknown" {
+		response.MasterBuildRevision = &version.GitCommit
+	}
 	master := ctx.GetApp().GetConfig().Master
 	response.MasterLocation = overviewMasterLocation(ctx.GetApp().GetGeoIPResolver(), master.RPCHost, master.APIHost)
 	return response, nil

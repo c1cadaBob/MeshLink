@@ -76,9 +76,8 @@ type WireGuardQuery interface {
 type WireGuardMutation interface {
 	CreateWireGuard(userInfo models.UserInfo, wg *models.WireGuard) (err error)
 	UpdateWireGuard(userInfo models.UserInfo, id uint, wg *models.WireGuard) (err error)
-	// UpdateWireGuardConfGeneratedAt 单列刷新 external 设备的 ConfGeneratedAt,不触碰
-	// UpdatedAt(UpdateColumn 跳过 gorm 的 auto-update-time 回调,详见实现注释)。
-	UpdateWireGuardConfGeneratedAt(userInfo models.UserInfo, id uint, at time.Time) (err error)
+	RotateWireGuardKey(userInfo models.UserInfo, id uint, privateKey string) error
+	UpdateWireGuardConfGeneratedAt(userInfo models.UserInfo, id uint, version, at time.Time) error
 	DeleteWireGuard(userInfo models.UserInfo, id uint) (err error)
 }
 
@@ -196,45 +195,46 @@ func (m *wireGuardMutation) UpdateWireGuard(userInfo models.UserInfo, id uint, w
 	if err := PrepareWireGuardPorts(db, wg); err != nil {
 		return err
 	}
-	// D-ct:Save 是整行覆盖式更新,上面这行重置过的 wg.Model.CreatedAt 是零值,不 Omit 会把
-	// created_at 列写成零值时间,抹掉真实创建时间(已实测 db.Omit("CreatedAt") 足以避免,
-	// 不需要多查一次现有行)。同 CreateWireGuard:一并 Omit "AdvertisedEndpoints",阻止 GORM
-	// 把恒非 nil、但每个元素缺 AgentID 的关联切片当 upsert 自动落库(见 CreateWireGuard 内的
-	// 详细注释)——wireguard_update.go 的"端点赋值与解绑"三步已经是该关联的唯一权威写入口。
-	//
-	// behavior change: 之前这里在 wg.AdvertisedEndpoints != nil 时(FromPB 恒 make 出非 nil
-	// 切片,等于恒成立)先 Association("AdvertisedEndpoints").Unscoped().Clear() 硬删该成员名下
-	// 全部 endpoint,指望自动关联 upsert 把它们"复活"——但上面加了 Omit("AdvertisedEndpoints")
-	// 后自动 upsert 再也不会跑,Clear 就成了纯粹的单向硬删:wireguard_update.go 的三步端点赋值
-	// /解绑读到的 currentList 已经被这里删空,回填时对已回收 ID 调 GetEndpointByID 直接
-	// "record not found";rotate_key.go/external_device_conf.go/external_device.go 调用
-	// UpdateWireGuard 时根本不做端点回填,端点因此被静默永久清空(FINDING Critical-2/3)。
-	// 已核对全部四个调用方(wireguard_update.go 自己有三步端点回填、其余三处均不需要 dao 层
-	// 代劳清端点),没有任何调用方依赖这个 Clear,直接删掉。
-	return db.Omit("CreatedAt", "AdvertisedEndpoints", "uuid").Where(&models.WireGuard{Model: gorm.Model{ID: id}, WireGuardEntity: &models.WireGuardEntity{
-		UserId:   uint32(userInfo.GetUserID()),
-		TenantId: uint32(userInfo.GetTenantID()),
-	}}).Save(wg).Error
+	// 普通编辑不能覆盖并发轮换后的密钥或导出记录。端点由处理器单独绑定。
+	return db.Select("*").Omit("CreatedAt", "uuid", "PrivateKey", "PublicKey", "ConfGeneratedAt",
+		"AdvertisedEndpoints", "Network", "AccessPoint", "Agent").
+		Where("id = ? AND user_id = ? AND tenant_id = ?", id, userInfo.GetUserID(), userInfo.GetTenantID()).
+		Updates(wg).Error
 }
 
-// UpdateWireGuardConfGeneratedAt 单独写 conf_generated_at 一列。调用方(GenExternalDeviceConf)
-// 必须传入同一次 UpdateWireGuard(Save)调用后,gorm 的 auto-update-time 回调实际写入该行的
-// UpdatedAt 值(而不是另起一次 time.Now()),从而保证 ConfGeneratedAt == 该次导出自身的
-// UpdatedAt 恒成立——相等不满足 time.Time.After 语义,staleness 判断因此不再需要排除自身。
-// 用 UpdateColumn(而非 Update/Updates)是关键:它设置 SkipHooks=true,
-// gorm 结构体更新路径里"AutoUpdateTime 字段无条件用 stmt.DB.NowFunc() 覆盖"的逻辑
-// (callbacks/update.go:ConvertToAssignments)因此不会跑,updated_at 列不会被这次调用二次覆盖。
-func (m *wireGuardMutation) UpdateWireGuardConfGeneratedAt(userInfo models.UserInfo, id uint, at time.Time) error {
+// RotateWireGuardKey 只更新当前用户持有的面板生成密钥。旧的配置导出记录同时失效。
+func (m *wireGuardMutation) RotateWireGuardKey(userInfo models.UserInfo, id uint, privateKey string) error {
+	if id == 0 || privateKey == "" {
+		return fmt.Errorf("invalid wireguard id or key")
+	}
+	result := m.ctx.GetApp().GetDBManager().GetDefaultDB().Model(&models.WireGuard{}).
+		Where("id = ? AND user_id = ? AND tenant_id = ? AND private_key <> ''", id, userInfo.GetUserID(), userInfo.GetTenantID()).
+		Updates(map[string]any{"private_key": privateKey, "public_key": "", "conf_generated_at": nil})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+// UpdateWireGuardConfGeneratedAt 只记录生成时间，不触发 UpdatedAt 更新。设备在生成期间
+// 被编辑或轮换时拒绝旧配置，避免把过期的密钥再次写回或标为最新。
+func (m *wireGuardMutation) UpdateWireGuardConfGeneratedAt(userInfo models.UserInfo, id uint, version, at time.Time) error {
 	if id == 0 {
 		return fmt.Errorf("invalid wireguard id")
 	}
-	db := m.ctx.GetApp().GetDBManager().GetDefaultDB()
-	return db.Model(&models.WireGuard{}).
-		Where(&models.WireGuard{Model: gorm.Model{ID: id}, WireGuardEntity: &models.WireGuardEntity{
-			UserId:   uint32(userInfo.GetUserID()),
-			TenantId: uint32(userInfo.GetTenantID()),
-		}}).
-		UpdateColumn("conf_generated_at", at).Error
+	result := m.ctx.GetApp().GetDBManager().GetDefaultDB().Model(&models.WireGuard{}).
+		Where("id = ? AND user_id = ? AND tenant_id = ? AND updated_at = ?", id, userInfo.GetUserID(), userInfo.GetTenantID(), version).
+		UpdateColumn("conf_generated_at", at)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return fmt.Errorf("wireguard configuration changed during export; retry")
+	}
+	return nil
 }
 
 func (m *wireGuardMutation) DeleteWireGuard(userInfo models.UserInfo, id uint) error {
@@ -261,13 +261,8 @@ func (q *wireGuardQuery) GetWireGuardByID(userInfo models.UserInfo, id uint) (*m
 		Preload("AdvertisedEndpoints", ownedEndpointAssociation(userInfo)).
 		Preload("Network", ownedWireGuardAssociation(userInfo)).
 		Preload("AccessPoint", ownedWireGuardAssociation(userInfo)).
-		Where(&models.WireGuard{
-			Model: gorm.Model{ID: id},
-			WireGuardEntity: &models.WireGuardEntity{
-				UserId:   uint32(userInfo.GetUserID()),
-				TenantId: uint32(userInfo.GetTenantID()),
-			},
-		}).First(&m).Error; err != nil {
+		Where("id = ? AND user_id = ? AND tenant_id = ?", id, userInfo.GetUserID(), userInfo.GetTenantID()).
+		First(&m).Error; err != nil {
 		return nil, err
 	}
 	return &m, nil

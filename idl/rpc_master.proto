@@ -47,6 +47,8 @@ enum MessageKind {
 message AgentRegistration {
   uint32 protocol_version = 1;
   string program_version = 2;
+  string frp_version = 3;
+  string build_revision = 4;
 }
 
 message AgentRegistered {

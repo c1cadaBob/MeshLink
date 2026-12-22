@@ -10,6 +10,7 @@ import (
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/services/dao"
+	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
@@ -67,31 +68,31 @@ func TestGenExternalDeviceConf_PanelGeneratedKeys(t *testing.T) {
 		t.Fatalf("expected stale=false on first export")
 	}
 
-	if !strings.Contains(conf, "PrivateKey = "+dev.GetPrivateKey()+"\n") {
-		t.Fatalf("expected conf to contain real private key, got:\n%s", conf)
-	}
 	if !strings.Contains(conf, "Address = "+dev.GetLocalAddress()+"\n") {
-		t.Fatalf("expected conf to contain device address, got:\n%s", conf)
+		t.Fatalf("expected conf to contain device address")
 	}
 	if !strings.Contains(conf, "PublicKey = "+apPub+"\n") {
-		t.Fatalf("expected conf to contain access point public key, got:\n%s", conf)
+		t.Fatalf("expected conf to contain access point public key")
 	}
 	if !strings.Contains(conf, "Endpoint = h-udp:443\n") {
-		t.Fatalf("expected conf to contain access point udp endpoint, got:\n%s", conf)
+		t.Fatalf("expected conf to contain access point udp endpoint")
 	}
 	if !strings.Contains(conf, "192.168.50.0/24") {
-		t.Fatalf("expected conf AllowedIPs to include other member's advertised route, got:\n%s", conf)
+		t.Fatalf("expected conf AllowedIPs to include other member's advertised route")
 	}
 	if !strings.Contains(conf, network.CIDR) {
-		t.Fatalf("expected conf AllowedIPs to include network cidr, got:\n%s", conf)
+		t.Fatalf("expected conf AllowedIPs to include network cidr")
 	}
 	if !strings.Contains(conf, "PersistentKeepalive = 25\n") {
-		t.Fatalf("expected conf to contain PersistentKeepalive=25, got:\n%s", conf)
+		t.Fatalf("expected conf to contain PersistentKeepalive=25")
 	}
 
 	reloaded, err := dao.NewQuery(ctx).GetWireGuardByID(userInfo, uint(dev.GetId()))
 	if err != nil {
 		t.Fatalf("reload device failed: %v", err)
+	}
+	if dev.GetPrivateKey() != "" || reloaded.PrivateKey == "" || !strings.Contains(conf, "PrivateKey = "+reloaded.PrivateKey+"\n") {
+		t.Fatal("private key must only appear in explicit exports")
 	}
 	if reloaded.ConfGeneratedAt == nil {
 		t.Fatalf("expected ConfGeneratedAt to be persisted after export")
@@ -113,7 +114,7 @@ func TestGenExternalDeviceConf_UserSuppliedPublicKeyUsesPlaceholder(t *testing.T
 	}
 	dev := createResp.GetWireguardConfig()
 	if dev.GetPrivateKey() != "" {
-		t.Fatalf("expected empty private key in user-supplied-pubkey mode, got %q", dev.GetPrivateKey())
+		t.Fatal("expected empty private key in user-supplied-pubkey mode")
 	}
 
 	conf, _, err := GenExternalDeviceConf(ctx, userInfo, uint(dev.GetId()))
@@ -121,7 +122,7 @@ func TestGenExternalDeviceConf_UserSuppliedPublicKeyUsesPlaceholder(t *testing.T
 		t.Fatalf("expected success, got err: %v", err)
 	}
 	if !strings.Contains(conf, "PrivateKey = "+PlaceholderExternalPrivateKey+"\n") {
-		t.Fatalf("expected conf PrivateKey to be placeholder, got:\n%s", conf)
+		t.Fatalf("expected conf PrivateKey to be placeholder")
 	}
 }
 
@@ -285,10 +286,10 @@ func TestGenExternalDeviceConf_AllowedIPsExcludesOwnAdvertisedRoutes(t *testing.
 		t.Fatalf("expected success, got err: %v", err)
 	}
 	if !strings.Contains(conf, "192.168.60.0/24") {
-		t.Fatalf("expected conf AllowedIPs to include other member's advertised route, got:\n%s", conf)
+		t.Fatalf("expected conf AllowedIPs to include other member's advertised route")
 	}
 	if strings.Contains(conf, "192.168.77.0/24") {
-		t.Fatalf("expected conf AllowedIPs to exclude device's own advertised route (routing loop guard), got:\n%s", conf)
+		t.Fatalf("expected conf AllowedIPs to exclude device's own advertised route (routing loop guard)")
 	}
 }
 
@@ -328,5 +329,31 @@ func TestGetExternalDeviceConf_Handler(t *testing.T) {
 	}
 	if resp.GetStale() {
 		t.Fatalf("expected stale=false on first export via handler")
+	}
+}
+
+func TestGenExternalDeviceConf_EndpointAndAccessPoint(t *testing.T) {
+	ctx, user := newLinkQueryTestCtx(t)
+	network := createTestNetworkForAddress(t, ctx, user, "endpoint-net", "10.0.71.0/24")
+	ap := createTestAccessPoint(t, ctx, user, network.ID, "endpoint-ap", defs.TransportUDP)
+	resp, err := CreateWireGuard(ctx, newExternalCreateReq(uint32(network.ID), uint32(ap.ID), "phone"))
+	require.NoError(t, err)
+	id := uint(resp.GetWireguardConfig().GetId())
+	db := ctx.GetApp().GetDBManager().GetDefaultDB()
+	for _, host := range []string{"2001:db8::2", "[2001:db8::2]"} {
+		require.NoError(t, db.Model(&models.Endpoint{}).Where("wire_guard_id = ?", ap.ID).Update("host", host).Error)
+		conf, _, err := GenExternalDeviceConf(ctx, user, id)
+		require.NoError(t, err)
+		require.True(t, strings.Contains(conf, "Endpoint = [2001:db8::2]:443\n"))
+	}
+	other := createTestNetworkForAddress(t, ctx, user, "other-net", "10.0.72.0/24")
+	for _, change := range []map[string]any{
+		{"network_id": other.ID},
+		{"network_id": network.ID, "member_kind": defs.WGMemberExternal},
+	} {
+		require.NoError(t, db.Model(ap).Updates(change).Error)
+		conf, _, err := GenExternalDeviceConf(ctx, user, id)
+		require.ErrorContains(t, err, "access point unavailable")
+		require.True(t, conf == "")
 	}
 }

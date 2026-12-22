@@ -55,7 +55,6 @@ func TestUpdateManagedMember_PreservesExternalOnlyFields(t *testing.T) {
 	updateResp, err := UpdateWireGuard(ctx, &pb.UpdateWireGuardRequest{WireguardConfig: &pb.WireGuardConfig{
 		Id:            uint32(managed.ID),
 		InterfaceName: managed.Name,
-		PrivateKey:    managed.PrivateKey,
 		LocalAddress:  managed.LocalAddress,
 		NetworkId:     uint32(network.ID),
 		AgentId:       managed.AgentIDOrEmpty(),
@@ -76,6 +75,19 @@ func TestUpdateManagedMember_PreservesExternalOnlyFields(t *testing.T) {
 	reloaded, err := q.GetWireGuardByID(userInfo, managed.ID)
 	if err != nil {
 		t.Fatalf("reload from db failed: %v", err)
+	}
+	if reloaded.PrivateKey != managed.PrivateKey || updateResp.GetWireguardConfig().GetPrivateKey() != "" {
+		t.Fatal("editing without a private key must retain the stored key and hide it from the response")
+	}
+	staleEdit := reloaded.ToPB()
+	staleEdit.PrivateKey = "ignored"
+	staleEdit.PublicKey = "ignored"
+	if _, err := UpdateWireGuard(ctx, &pb.UpdateWireGuardRequest{WireguardConfig: staleEdit}); err != nil {
+		t.Fatal("legacy edit failed")
+	}
+	saved, err := q.GetWireGuardByID(userInfo, managed.ID)
+	if err != nil || saved.PrivateKey != managed.PrivateKey || saved.PublicKey != "" {
+		t.Fatal("ordinary edits must never change the stored keys")
 	}
 	if reloaded.MemberKind != defs.WGMemberManaged {
 		t.Fatalf("expected reloaded MemberKind to be %q (not cleared to empty), got %q", defs.WGMemberManaged, reloaded.MemberKind)

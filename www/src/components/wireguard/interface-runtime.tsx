@@ -77,17 +77,13 @@ export function RuntimePeerFields({
     [t("wg.transport"), peer.activeTransport.toUpperCase() || t("wg.unknown")],
     [t("wg.keepalive"), peer.persistentKeepaliveInterval],
     [t("wg.publicKey"), peer.publicKey],
-    [
-      t("wg.presharedKey"),
-      t(peer.presharedKey ? "wg.keyPresent" : "wg.keyAbsent"),
-    ],
     ["Agent ID", peer.agentId ? <DataTableId value={peer.agentId} /> : "—"],
     [
       t("wg.allowedIps"),
       <AllowedIPs routes={peer.allowedIps} config={config} />,
     ],
   ]
-  const extra = (
+  const extra = Object.keys(peer.extra).length > 0 && (
     <CodeBlock
       label={t("wg.extra")}
       copyLabel={t("common.actions.copyLabel", { label: t("wg.extra") })}
@@ -258,7 +254,6 @@ export function InterfaceRuntime({
     ],
     [t("wg.relayReason"), info.relayIncapableReason || "—"],
     ["Agent ID", info.agentId ? <DataTableId value={info.agentId} /> : "—"],
-    [t("wg.privateKey"), t(info.privateKey ? "wg.keyPresent" : "wg.keyAbsent")],
   ]
   return (
     <div className="flex min-w-0 flex-col gap-4">

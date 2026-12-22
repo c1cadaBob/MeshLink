@@ -129,7 +129,11 @@ func sendAgentRegistration(
 	agentID,
 	agentSecret string,
 ) error {
-	data, err := proto.Marshal(&pb.AgentRegistration{ProtocolVersion: agentProtocolVersion, ProgramVersion: conf.GetVersion().GitVersion})
+	version := conf.GetVersion()
+	data, err := proto.Marshal(&pb.AgentRegistration{
+		ProtocolVersion: agentProtocolVersion, ProgramVersion: version.GitVersion,
+		FrpVersion: version.FRPVersion, BuildRevision: version.GitCommit,
+	})
 	if err != nil {
 		return err
 	}

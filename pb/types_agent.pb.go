@@ -393,8 +393,11 @@ type AgentConnectionInfo struct {
 	LastSeenAtMs int64                  `protobuf:"varint,3,opt,name=last_seen_at_ms,json=lastSeenAtMs,proto3" json:"last_seen_at_ms,omitempty"`
 	// 节点注册时上报的程序版本；离线时为空。
 	ProgramVersion string `protobuf:"bytes,4,opt,name=program_version,json=programVersion,proto3" json:"program_version,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// 仅来自当前控制连接。旧节点未上报时保留未知。
+	FrpVersion    *string `protobuf:"bytes,5,opt,name=frp_version,json=frpVersion,proto3,oneof" json:"frp_version,omitempty"`
+	BuildRevision *string `protobuf:"bytes,6,opt,name=build_revision,json=buildRevision,proto3,oneof" json:"build_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentConnectionInfo) Reset() {
@@ -455,6 +458,20 @@ func (x *AgentConnectionInfo) GetProgramVersion() string {
 	return ""
 }
 
+func (x *AgentConnectionInfo) GetFrpVersion() string {
+	if x != nil && x.FrpVersion != nil {
+		return *x.FrpVersion
+	}
+	return ""
+}
+
+func (x *AgentConnectionInfo) GetBuildRevision() string {
+	if x != nil && x.BuildRevision != nil {
+		return *x.BuildRevision
+	}
+	return ""
+}
+
 var File_types_agent_proto protoreflect.FileDescriptor
 
 const file_types_agent_proto_rawDesc = "" +
@@ -505,13 +522,18 @@ const file_types_agent_proto_rawDesc = "" +
 	"\ametrics\x18\x01 \x01(\v2\x19.types_agent.AgentMetricsR\ametrics\x12$\n" +
 	"\x0ereceived_at_ms\x18\x02 \x01(\x03R\freceivedAtMs\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x03 \x01(\tR\tsessionId\"\x9c\x01\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\"\x91\x02\n" +
 	"\x13AgentConnectionInfo\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\bR\x06online\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12%\n" +
 	"\x0flast_seen_at_ms\x18\x03 \x01(\x03R\flastSeenAtMs\x12'\n" +
-	"\x0fprogram_version\x18\x04 \x01(\tR\x0eprogramVersion*z\n" +
+	"\x0fprogram_version\x18\x04 \x01(\tR\x0eprogramVersion\x12$\n" +
+	"\vfrp_version\x18\x05 \x01(\tH\x00R\n" +
+	"frpVersion\x88\x01\x01\x12*\n" +
+	"\x0ebuild_revision\x18\x06 \x01(\tH\x01R\rbuildRevision\x88\x01\x01B\x0e\n" +
+	"\f_frp_versionB\x11\n" +
+	"\x0f_build_revision*z\n" +
 	"\x11AgentDesiredState\x12#\n" +
 	"\x1fAGENT_DESIRED_STATE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bAGENT_DESIRED_STATE_RUNNING\x10\x01\x12\x1f\n" +
@@ -559,6 +581,7 @@ func file_types_agent_proto_init() {
 	}
 	file_common_proto_init()
 	file_types_agent_proto_msgTypes[1].OneofWrappers = []any{}
+	file_types_agent_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

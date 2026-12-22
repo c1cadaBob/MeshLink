@@ -33,7 +33,7 @@ message WireGuardConfig {
   uint32 tenant_id = 4;
 
   string interface_name = 5;  // WireGuard 网络接口的名称
-  string private_key = 6;     // 接口的私钥
+  string private_key = 6;     // 仅下发到所属 Agent，面板查询与编辑不传输私钥
   string local_address = 7;   // 虚拟接口的 CIDR
   uint32 listen_port = 8;     // (可选) WireGuard 监听端口，如果没有配置，则使用默认端口
   uint32 interface_mtu = 9;   // 可选
@@ -48,7 +48,7 @@ message WireGuardConfig {
   map<uint32, wireguard.WireGuardLinks> adjs = 17; // 当前网络内所有节点ID->Edge 列表，全量图结构
   string backend_type = 18; // "embedded"(默认) | "kernel"
   string member_kind = 19;  // "managed"(默认) | "external"(外部原生设备,静态叶子)
-  string public_key = 20;   // external 且用户提交公钥模式时非空;其余场景公钥由 private_key 派生
+  string public_key = 20;   // 面板只读公钥，创建 external 时可提交自带公钥
   uint32 access_point_wg_id = 21; // external 必填:接入点成员 ID
   repeated string advertised_routes = 22; // 宣告子网 CIDR 列表(如 192.168.1.0/24)
   bool advertised_routes_masquerade = 23; // 对宣告子网出口流量做 MASQUERADE
@@ -61,6 +61,7 @@ message WireGuardConfig {
   string access_point_uuid = 30;
   WireGuardRuntimeSummary runtime_summary = 31; // 列表只读：当前节点会话的近期运行报告摘要
   common.GeoLocation location = 32;
+  bool panel_managed_key = 33; // 只读，面板持有密钥时可轮换，external 还支持扫码
 }
 
 message WireGuardRuntimeSummary {

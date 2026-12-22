@@ -1,7 +1,7 @@
 import { CreateFRPServerRequest, UpdateFRPServerRequest } from "./pb/api_frp"
 import { FRPConfigMode, FRPConfigFormat, FRPDesiredState } from "./pb/types_frp"
 import type { FRPServerInfo } from "./pb/types_frp"
-import { isEmptyAddress } from "./address"
+import { formatAddress, isEmptyAddress, parseAddress } from "./address"
 import {
   encodeConfigJson,
   encodeConfigText,
@@ -76,6 +76,45 @@ export function readFRPServerForm(server?: FRPServerInfo): FRPServerFormValues {
     authToken: config.auth?.token ?? "",
   }
 }
+// 向导只管理一个 TCP 隧道以及同一主机上的服务入口。不要覆盖高级模式下的其他地址。
+export function supportsGatewaySetup(values: FRPServerFormValues) {
+  const address = parseAddress(values.connectUrls[0] ?? "")
+  return (
+    values.configMode === FRPConfigMode.FRP_CONFIG_MODE_STRUCTURED &&
+    values.executionMode === "node" &&
+    values.platformAuth &&
+    values.connectUrls.length <= 1 &&
+    values.accessHosts.length <= 1 &&
+    (!values.connectUrls[0] || (address.scheme === "tcp" && !address.path)) &&
+    (!values.accessHosts[0] || values.accessHosts[0] === address.host)
+  )
+}
+
+export function gatewaySetupAddress(
+  values: FRPServerFormValues,
+  host: string,
+  bindPort: number,
+  publicPort = bindPort
+): FRPServerFormValues {
+  return {
+    ...values,
+    bindPort,
+    connectUrls: [
+      formatAddress({
+        scheme: "tcp",
+        host,
+        port: Number.isInteger(publicPort) ? String(publicPort) : "",
+        path: "",
+      }),
+    ],
+    accessHosts: host ? [host] : [],
+  }
+}
+
+export function isTunnelPort(port: number) {
+  return Number.isInteger(port) && port >= 1 && port <= 65535
+}
+
 // 只覆盖表单拥有的字段，其他 FRPS 参数保留在完整基线中。
 export function buildFRPServerFormConfig(
   values: FRPServerFormValues,
@@ -141,13 +180,10 @@ function isConnectUrl(connectUrl: string) {
     )?.[1]
     const port = Number(explicitPort)
     return !(
-      !["tcp:", "kcp:", "quic:", "websocket:", "wss:"].includes(
-        url.protocol
-      ) ||
+      !["tcp:", "kcp:", "quic:", "websocket:", "wss:"].includes(url.protocol) ||
       !url.hostname ||
       !explicitPort ||
-      port < 1 ||
-      port > 65535 ||
+      !isTunnelPort(port) ||
       url.username ||
       url.password ||
       (url.pathname && url.pathname !== "/") ||
@@ -167,8 +203,7 @@ export function validateFRPServerAddressRows(urls: readonly string[]) {
 export function validateFRPServerAccessHostRows(hosts: readonly string[]) {
   return validateAddressRows(
     hosts,
-    (host) =>
-      !/[\s/?#@[\]]/.test(host) && host !== "0.0.0.0" && host !== "::"
+    (host) => !/[\s/?#@[\]]/.test(host) && host !== "0.0.0.0" && host !== "::"
   )
 }
 export function validateFRPServerAddresses(
@@ -196,7 +231,7 @@ export function validateFRPServerPorts(
       return "ports"
     if (
       values.executionMode === "node" &&
-      (!validPort(values.bindPort, 1) ||
+      (!isTunnelPort(values.bindPort) ||
         [values.kcpBindPort, values.quicBindPort].some(
           (port) => !validPort(port, 0)
         ))

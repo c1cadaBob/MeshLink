@@ -37,6 +37,7 @@ import { InterfaceEditor } from "./interface-editor"
 import { InterfaceAccess } from "./interface-access"
 import { InterfaceRuntime } from "./interface-runtime"
 import { ExternalConfig } from "./external-config"
+import { ExternalConnectionCheck } from "./external-connection-check"
 import { ConnectionList } from "./connection-list"
 import { useNetworkData } from "./network-data"
 import { WGSelect } from "./controls"
@@ -287,7 +288,13 @@ function InterfaceDetailContent({
               <ExternalConfig
                 key={config.uuid}
                 config={config}
-                autoReveal={params.get("setup") === "mobile"}
+                focusOnOpen={params.get("setup") === "mobile"}
+              />
+            )}
+            {config.memberKind === "external" && (
+              <ExternalConnectionCheck
+                key={`${config.uuid}:${config.accessPointUuid}:${config.publicKey}`}
+                config={config}
               />
             )}
             {config.memberKind === "external" && (
@@ -348,10 +355,10 @@ function InterfaceDetailContent({
                 variant="outline"
                 disabled={
                   editorDirty ||
-                  (config.memberKind === "external" && !config.privateKey)
+                  (config.memberKind === "external" && !config.panelManagedKey)
                 }
                 title={
-                  config.memberKind === "external" && !config.privateKey
+                  config.memberKind === "external" && !config.panelManagedKey
                     ? t("wg.byokRotate")
                     : undefined
                 }
@@ -365,7 +372,7 @@ function InterfaceDetailContent({
                 {t("ingress.dirtyActions")}
               </p>
             )}
-            {config.memberKind === "external" && !config.privateKey && (
+            {config.memberKind === "external" && !config.panelManagedKey && (
               <p className="text-ui color-muted">{t("wg.byokRotate")}</p>
             )}
           </OverviewSection>
@@ -511,7 +518,7 @@ function InterfaceCreateContent() {
             )
             setCreatedTarget(
               createdConfig?.uuid
-                ? `/wireguard/interfaces/detail?id=${createdConfig.uuid}&returnTo=${encodeURIComponent(back.to)}${createdConfig.memberKind === "external" && createdConfig.privateKey ? "&setup=mobile" : startGuided ? (wireGuardUDPAddress(createdConfig) ? "&setup=entry" : "&setup=managed") : ""}`
+                ? `/wireguard/interfaces/detail?id=${createdConfig.uuid}&returnTo=${encodeURIComponent(back.to)}${createdConfig.memberKind === "external" && createdConfig.panelManagedKey ? "&setup=mobile" : startGuided ? (wireGuardUDPAddress(createdConfig) ? "&setup=entry" : "&setup=managed") : ""}`
                 : back.to
             )
             return createdConfig ?? config

@@ -143,7 +143,7 @@ export function InterfaceEditor({
   const mounted = useMountedRef()
   const [confirm, setConfirm] = useState<WireGuardConfig>()
   const [keyMode, setKeyMode] = useState(
-    saved?.publicKey && !saved?.privateKey ? "supplied" : "generated"
+    saved?.publicKey && !saved?.panelManagedKey ? "supplied" : "generated"
   )
   const external = draft.memberKind === "external"
   const agent = useQuery({
@@ -279,6 +279,8 @@ export function InterfaceEditor({
     if (localConflicts.length) throw new Error("wgErrors.fixConflicts")
     if (guided && guidedIssue) throw new Error(guidedIssue)
     const payload = WireGuardConfig.clone(draft)
+    // 不回传旧版服务器可能携带的私钥，轮换有独立的操作入口。
+    payload.privateKey = ""
     if (!payload.displayName.trim() && external)
       throw new Error("wgErrors.nameRequired")
     if (Array.from(payload.displayName.trim()).length > 255)

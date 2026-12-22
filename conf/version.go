@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/VaalaCat/frp-panel/pb"
+	frpversion "github.com/fatedier/frp/pkg/util/version"
 )
 
 var (
@@ -29,6 +30,7 @@ func GetReleaseTag() string {
 }
 
 type VersionInfo struct {
+	FRPVersion string `json:"frpVersion" yaml:"frpVersion"`
 	GitVersion string `json:"gitVersion" yaml:"gitVersion"`
 	GitCommit  string `json:"gitCommit" yaml:"gitCommit"`
 	GitBranch  string `json:"gitBranch" yaml:"gitBranch"`
@@ -39,7 +41,7 @@ type VersionInfo struct {
 }
 
 func (v *VersionInfo) String() string {
-	tempStr := "BinVersion: {{.GitVersion}}\nGitCommit: {{.GitCommit}}\nBuildDate: {{.BuildDate}}\nGoVersion: {{.GoVersion}}\nCompiler: {{.Compiler}}\nPlatform: {{.Platform}}"
+	tempStr := "BinVersion: {{.GitVersion}}\nGitCommit: {{.GitCommit}}\nFRPVersion: {{.FRPVersion}}\nBuildDate: {{.BuildDate}}\nGoVersion: {{.GoVersion}}\nCompiler: {{.Compiler}}\nPlatform: {{.Platform}}"
 	temp, err := template.New("version").Parse(tempStr)
 	if err != nil {
 		return ""
@@ -66,6 +68,7 @@ func (v *VersionInfo) ToProto() *pb.AgentVersion {
 
 func GetVersion() *VersionInfo {
 	return &VersionInfo{
+		FRPVersion: frpversion.Full(),
 		GitVersion: gitVersion,
 		GitCommit:  gitCommit,
 		GitBranch:  gitBranch,

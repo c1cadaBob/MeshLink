@@ -25,6 +25,8 @@ type Connector struct {
 
 	// 节点注册时上报的程序版本，在连接发布前写入，之后只读。
 	ProgramVersion string
+	FRPVersion     string
+	BuildRevision  string
 }
 
 var (

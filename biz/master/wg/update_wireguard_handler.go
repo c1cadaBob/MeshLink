@@ -42,7 +42,7 @@ func UpdateWireGuard(ctx *app.Context, req *pb.UpdateWireGuardRequest) (*pb.Upda
 	if err := validateMemberAgentID(existing.MemberKind, cfg.GetAgentId()); err != nil {
 		return nil, err
 	}
-	if len(cfg.GetInterfaceName()) == 0 || len(cfg.GetPrivateKey()) == 0 || len(cfg.GetLocalAddress()) == 0 {
+	if len(cfg.GetInterfaceName()) == 0 || len(cfg.GetLocalAddress()) == 0 {
 		return nil, errors.New("invalid wireguard config")
 	}
 	displayName, err := normalizeWireGuardDisplayName(existing.MemberKind, cfg.GetAgentId(), cfg.GetDisplayName())
@@ -87,6 +87,7 @@ func UpdateWireGuard(ctx *app.Context, req *pb.UpdateWireGuardRequest) (*pb.Upda
 	// managed 编辑表单不提交 external 语义字段；整条 Save 覆盖下必须从 existing 回填，
 	// 否则 MemberKind 等会被静默清空 (审查发现的数据完整性加固)
 	model.MemberKind = existing.MemberKind
+	model.PrivateKey = existing.PrivateKey
 	model.PublicKey = existing.PublicKey
 	model.AccessPointWGID = existing.AccessPointWGID
 	model.ConfGeneratedAt = existing.ConfGeneratedAt

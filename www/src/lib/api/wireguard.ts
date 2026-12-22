@@ -409,6 +409,20 @@ export function getWireGuardRuntimeInfo(
   )
 }
 
+export function checkExternalDevice(
+  req: GetWireGuardRuntimeInfoRequest,
+  options?: RequestOptions
+): Promise<GetWireGuardRuntimeInfoResponse> {
+  return request(
+    "/api/v2/wg/runtime/check",
+    "POST",
+    GetWireGuardRuntimeInfoRequest,
+    GetWireGuardRuntimeInfoResponse,
+    req,
+    options
+  )
+}
+
 export function getNextAddress(
   req: GetNextAddressRequest,
   options?: RequestOptions

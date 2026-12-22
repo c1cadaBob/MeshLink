@@ -138,6 +138,36 @@ func TestAgentRegistrationPersistsRemoteIP(t *testing.T) {
 	}
 }
 
+func TestAgentBuildMetadataFollowsCurrentConnection(t *testing.T) {
+	instance := newControlServerTestApp(t)
+	client := agentControlClientForServer(t, instance)
+	stream := openAgentControlTestStream(t, client)
+	request := agentRegistration("a1", "secret", 1)
+	data, err := proto.Marshal(&pb.AgentRegistration{
+		ProtocolVersion: 1, ProgramVersion: "dev", FrpVersion: "0.70.1", BuildRevision: "abcdef123456",
+	})
+	require.NoError(t, err)
+	request.Data = data
+	require.NoError(t, stream.Send(request))
+	ack, err := stream.Recv()
+	require.NoError(t, err)
+	current := func() *pb.AgentConnectionInfo { return instance.GetControlConnections().AgentConnection("a1") }
+	require.Eventually(t, func() bool { return current().GetSessionId() == ack.GetSessionId() }, time.Second, time.Millisecond)
+	require.Equal(t, "dev", current().GetProgramVersion())
+	require.Equal(t, "0.70.1", current().GetFrpVersion())
+	require.Equal(t, "abcdef123456", current().GetBuildRevision())
+	require.NoError(t, stream.CloseSend())
+	require.Eventually(t, func() bool { return !current().GetOnline() }, time.Second, time.Millisecond)
+	require.Nil(t, current().FrpVersion)
+	require.Nil(t, current().BuildRevision)
+
+	// 旧版节点重新注册后，不能沿用上一条连接的版本。
+	_, next := registerAgent(t, client)
+	require.Eventually(t, func() bool { return current().GetSessionId() == next.GetSessionId() }, time.Second, time.Millisecond)
+	require.Nil(t, current().FrpVersion)
+	require.Nil(t, current().BuildRevision)
+}
+
 func TestAgentDeletionClosesOnlineControlAndRejectsReconnect(t *testing.T) {
 	instance := newFRPRPCTestApp(t)
 	client := agentControlClientForServer(t, instance)

@@ -132,4 +132,6 @@ message GetPlatformOverviewResponse {
   repeated OverviewInterface interfaces = 13;
   repeated OverviewWGLink wg_links = 14;
   optional common.GeoLocation master_location = 15;
+  optional string master_frp_version = 16;
+  optional string master_build_revision = 17;
 }

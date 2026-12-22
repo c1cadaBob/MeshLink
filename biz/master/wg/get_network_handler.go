@@ -7,7 +7,6 @@ import (
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/services/dao"
-	"github.com/VaalaCat/frp-panel/utils/logger"
 )
 
 func GetNetwork(ctx *app.Context, req *pb.GetNetworkRequest) (*pb.GetNetworkResponse, error) {
@@ -23,7 +22,6 @@ func GetNetwork(ctx *app.Context, req *pb.GetNetworkRequest) (*pb.GetNetworkResp
 	if err != nil {
 		return nil, err
 	}
-	logger.Logger(ctx).Debugf("get network: %+v", net)
 	return &pb.GetNetworkResponse{Status: &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "success"},
 		Network: net.ToPB(),
 	}, nil

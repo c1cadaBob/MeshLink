@@ -51,4 +51,7 @@ message AgentConnectionInfo {
   int64 last_seen_at_ms = 3;
   // 节点注册时上报的程序版本；离线时为空。
   string program_version = 4;
+  // 仅来自当前控制连接。旧节点未上报时保留未知。
+  optional string frp_version = 5;
+  optional string build_revision = 6;
 }

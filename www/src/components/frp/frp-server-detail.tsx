@@ -24,8 +24,10 @@ import { refreshResourceQueries } from "@/lib/query/resource-refresh"
 import type { FRPServerInfo } from "@/lib/pb/types_frp"
 import { FRPConfigMode } from "@/lib/pb/types_frp"
 import { desiredStateKey } from "@/lib/resource-status"
+import { parseAddress } from "@/lib/address"
 import {
   readFRPServerForm,
+  isTunnelPort,
   buildFRPServerUpdateRequest,
 } from "@/lib/frp-server-config"
 import type { FRPServerFormValues } from "@/lib/frp-server-config"
@@ -160,6 +162,13 @@ function FRPServerDetailEditor({
     enabled: tab === "overview",
   })
   const summary = readFRPServerForm(projection.data?.server ?? server)
+  const tunnel = parseAddress(server.connectUrls[0] ?? "")
+  const mappedTCP =
+    server.agentId &&
+    !!summary.configJSON?.length &&
+    tunnel.scheme === "tcp" &&
+    isTunnelPort(Number(tunnel.port)) &&
+    Number(tunnel.port) !== summary.bindPort
   async function update(request: UpdateFRPServerRequest) {
     if (
       client.isMutating({
@@ -342,6 +351,14 @@ function FRPServerDetailEditor({
                   </div>
                 </InformationField>
               </InformationFields>
+              {mappedTCP && (
+                <p className="text-ui color-muted">
+                  {t("setup.gatewayMapping", {
+                    external: tunnel.port,
+                    local: summary.bindPort,
+                  })}
+                </p>
+              )}
               {!server.agentId && (
                 <p className="text-ui">
                   {t("ingress.authentication")} ·{" "}

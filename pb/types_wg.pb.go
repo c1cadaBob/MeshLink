@@ -279,7 +279,7 @@ type WireGuardConfig struct {
 	UserId                     uint32                     `protobuf:"varint,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	TenantId                   uint32                     `protobuf:"varint,4,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	InterfaceName              string                     `protobuf:"bytes,5,opt,name=interface_name,json=interfaceName,proto3" json:"interface_name,omitempty"`                                            // WireGuard 网络接口的名称
-	PrivateKey                 string                     `protobuf:"bytes,6,opt,name=private_key,json=privateKey,proto3" json:"private_key,omitempty"`                                                     // 接口的私钥
+	PrivateKey                 string                     `protobuf:"bytes,6,opt,name=private_key,json=privateKey,proto3" json:"private_key,omitempty"`                                                     // 仅下发到所属 Agent，面板查询与编辑不传输私钥
 	LocalAddress               string                     `protobuf:"bytes,7,opt,name=local_address,json=localAddress,proto3" json:"local_address,omitempty"`                                               // 虚拟接口的 CIDR
 	ListenPort                 uint32                     `protobuf:"varint,8,opt,name=listen_port,json=listenPort,proto3" json:"listen_port,omitempty"`                                                    // (可选) WireGuard 监听端口，如果没有配置，则使用默认端口
 	InterfaceMtu               uint32                     `protobuf:"varint,9,opt,name=interface_mtu,json=interfaceMtu,proto3" json:"interface_mtu,omitempty"`                                              // 可选
@@ -293,7 +293,7 @@ type WireGuardConfig struct {
 	Adjs                       map[uint32]*WireGuardLinks `protobuf:"bytes,17,rep,name=adjs,proto3" json:"adjs,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`       // 当前网络内所有节点ID->Edge 列表，全量图结构
 	BackendType                string                     `protobuf:"bytes,18,opt,name=backend_type,json=backendType,proto3" json:"backend_type,omitempty"`                                                 // "embedded"(默认) | "kernel"
 	MemberKind                 string                     `protobuf:"bytes,19,opt,name=member_kind,json=memberKind,proto3" json:"member_kind,omitempty"`                                                    // "managed"(默认) | "external"(外部原生设备,静态叶子)
-	PublicKey                  string                     `protobuf:"bytes,20,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`                                                       // external 且用户提交公钥模式时非空;其余场景公钥由 private_key 派生
+	PublicKey                  string                     `protobuf:"bytes,20,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`                                                       // 面板只读公钥，创建 external 时可提交自带公钥
 	AccessPointWgId            uint32                     `protobuf:"varint,21,opt,name=access_point_wg_id,json=accessPointWgId,proto3" json:"access_point_wg_id,omitempty"`                                // external 必填:接入点成员 ID
 	AdvertisedRoutes           []string                   `protobuf:"bytes,22,rep,name=advertised_routes,json=advertisedRoutes,proto3" json:"advertised_routes,omitempty"`                                  // 宣告子网 CIDR 列表(如 192.168.1.0/24)
 	AdvertisedRoutesMasquerade bool                       `protobuf:"varint,23,opt,name=advertised_routes_masquerade,json=advertisedRoutesMasquerade,proto3" json:"advertised_routes_masquerade,omitempty"` // 对宣告子网出口流量做 MASQUERADE
@@ -306,6 +306,7 @@ type WireGuardConfig struct {
 	AccessPointUuid            string                     `protobuf:"bytes,30,opt,name=access_point_uuid,json=accessPointUuid,proto3" json:"access_point_uuid,omitempty"`
 	RuntimeSummary             *WireGuardRuntimeSummary   `protobuf:"bytes,31,opt,name=runtime_summary,json=runtimeSummary,proto3" json:"runtime_summary,omitempty"` // 列表只读：当前节点会话的近期运行报告摘要
 	Location                   *GeoLocation               `protobuf:"bytes,32,opt,name=location,proto3" json:"location,omitempty"`
+	PanelManagedKey            bool                       `protobuf:"varint,33,opt,name=panel_managed_key,json=panelManagedKey,proto3" json:"panel_managed_key,omitempty"` // 只读，面板持有密钥时可轮换，external 还支持扫码
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -562,6 +563,13 @@ func (x *WireGuardConfig) GetLocation() *GeoLocation {
 		return x.Location
 	}
 	return nil
+}
+
+func (x *WireGuardConfig) GetPanelManagedKey() bool {
+	if x != nil {
+		return x.PanelManagedKey
+	}
+	return false
 }
 
 type WireGuardRuntimeSummary struct {
@@ -2077,7 +2085,7 @@ const file_types_wg_proto_rawDesc = "" +
 	"\vlisten_port\x18\f \x01(\rR\n" +
 	"listenPort\x12$\n" +
 	"\x0ews_listen_port\x18\r \x01(\rR\fwsListenPort\x12$\n" +
-	"\x0euse_gvisor_net\x18\x0e \x01(\bR\fuseGvisorNet\"\xd1\n" +
+	"\x0euse_gvisor_net\x18\x0e \x01(\bR\fuseGvisorNet\"\xfd\n" +
 	"\n" +
 	"\x0fWireGuardConfig\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x19\n" +
@@ -2119,7 +2127,8 @@ const file_types_wg_proto_rawDesc = "" +
 	"\fnetwork_uuid\x18\x1d \x01(\tR\vnetworkUuid\x12*\n" +
 	"\x11access_point_uuid\x18\x1e \x01(\tR\x0faccessPointUuid\x12K\n" +
 	"\x0fruntime_summary\x18\x1f \x01(\v2\".wireguard.WireGuardRuntimeSummaryR\x0eruntimeSummary\x12/\n" +
-	"\blocation\x18  \x01(\v2\x13.common.GeoLocationR\blocation\x1aR\n" +
+	"\blocation\x18  \x01(\v2\x13.common.GeoLocationR\blocation\x12*\n" +
+	"\x11panel_managed_key\x18! \x01(\bR\x0fpanelManagedKey\x1aR\n" +
 	"\tAdjsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x12/\n" +
 	"\x05value\x18\x02 \x01(\v2\x19.wireguard.WireGuardLinksR\x05value:\x028\x01\"\xa1\x01\n" +

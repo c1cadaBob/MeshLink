@@ -94,7 +94,7 @@ func ListAgentWireGuards(ctx *app.Context, req *pb.ListAgentWireGuardsRequest) (
 			time.Now())
 
 		if err != nil {
-			log.WithError(err).Errorf("failed to plan allowed ips for wireguard configs: %v", wgCfgs)
+			log.WithError(err).Errorf("failed to plan allowed ips for network %d", networkID)
 			return nil, err
 		}
 
@@ -119,7 +119,7 @@ func ListAgentWireGuards(ctx *app.Context, req *pb.ListAgentWireGuardsRequest) (
 				idToWg[uint32(item.ID)] = item
 			}
 
-			r := wgCfg.ToPB()
+			r := wgCfg.ToAgentPB()
 			r.Peers = lo.Map(networkPeerConfigsMap[wgCfg.NetworkID][wgCfg.ID],
 				func(peerCfg *pb.WireGuardPeerConfig, _ int) *pb.WireGuardPeerConfig {
 					return peerCfg

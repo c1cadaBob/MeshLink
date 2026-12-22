@@ -459,6 +459,42 @@ function capacityLoad(
   }
 }
 
+// 开发版名称可以相同，依赖版本和构建提交需要分别核对。
+export function buildRevision(value?: string) {
+  return value && /^[0-9a-f]{7,64}$/i.test(value)
+    ? value.toLowerCase()
+    : undefined
+}
+
+export function overviewBuilds(data: GetPlatformOverviewResponse) {
+  const master = buildRevision(data.masterBuildRevision)
+  const frp = data.masterFrpVersion
+  const counts = { different: 0, unknown: 0 }
+  for (const { connection } of data.agents) {
+    if (!connection?.online) continue
+    const revision = buildRevision(connection.buildRevision)
+    const agentFrp = connection.frpVersion
+    if (
+      (frp && agentFrp && frp !== agentFrp) ||
+      (master &&
+        revision &&
+        !master.startsWith(revision) &&
+        !revision.startsWith(master))
+    ) {
+      counts.different++
+    } else if (
+      !frp ||
+      !agentFrp ||
+      !master ||
+      !revision ||
+      master !== revision
+    ) {
+      counts.unknown++
+    }
+  }
+  return counts
+}
+
 const unversionedKinds = ["onlineUnknown", "offline", "unknown"] as const
 type UnversionedKind = (typeof unversionedKinds)[number]
 

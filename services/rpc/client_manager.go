@@ -90,7 +90,14 @@ func (c *controlConnectionsImpl) AgentConnection(agentID string) *pb.AgentConnec
 		return &pb.AgentConnectionInfo{}
 	}
 	seen, _ := connector.GetLastSeenAt()
-	return &pb.AgentConnectionInfo{Online: true, SessionId: connector.SessionID, LastSeenAtMs: seen.UnixMilli(), ProgramVersion: connector.ProgramVersion}
+	info := &pb.AgentConnectionInfo{Online: true, SessionId: connector.SessionID, LastSeenAtMs: seen.UnixMilli(), ProgramVersion: connector.ProgramVersion}
+	if v := connector.FRPVersion; v != "" {
+		info.FrpVersion = &v
+	}
+	if rev := connector.BuildRevision; rev != "" && rev != "unknown" {
+		info.BuildRevision = &rev
+	}
+	return info
 }
 
 func NewControlConnections() app.ControlConnections {

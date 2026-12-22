@@ -12,6 +12,7 @@ export function ConnectionsPage() {
       title={t("connectionGuide.title")}
       description={t("connectionGuide.description")}
     >
+      <ConnectionMethods />
       <section className="flex min-w-0 flex-wrap items-center justify-between gap-4 surface-panel p-4">
         <div className="flex min-w-0 flex-col gap-2">
           <h2 className="text-section">{t("connectionGuide.devicesTitle")}</h2>
@@ -27,7 +28,6 @@ export function ConnectionsPage() {
           {t("agent.create.action")}
         </Button>
       </section>
-      <ConnectionMethods />
       <p className="text-ui color-muted">
         {t("connectionGuide.workerNote")}{" "}
         <Link to="/workers" className="text-link">

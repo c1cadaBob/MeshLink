@@ -1,19 +1,38 @@
 package wg
 
 import (
+	"errors"
+
 	"github.com/VaalaCat/frp-panel/common"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/services/dao"
+	"github.com/gin-gonic/gin"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // WithResourceUUIDs 在管理 API 边界按属主解析公开 UUID，内部处理与节点协议继续使用数字编号。
 func WithResourceUUIDs[Request proto.Message, Response proto.Message](handler func(*app.Context, Request) (Response, error)) func(*app.Context, Request) (Response, error) {
-	return func(ctx *app.Context, request Request) (Response, error) {
+	return func(ctx *app.Context, request Request) (response Response, err error) {
+		// 先设置不缓存策略，并覆盖 UUID 归属校验失败的审计路径。只记录内部编号与结果。
+		switch r := any(request).(type) {
+		case *pb.GetExternalDeviceConfRequest, *pb.RotateWireGuardKeyRequest:
+			if c, ok := ctx.GetCtx().(*gin.Context); ok {
+				c.Header("Cache-Control", "private, no-store")
+			}
+			user := common.GetUserInfo(ctx)
+			if user == nil || !user.Valid() {
+				return response, errors.New("invalid user")
+			}
+			log := ctx.Logger().WithField("user_id", user.GetUserID()).WithField("tenant_id", user.GetTenantID()).
+				WithField("op", request.ProtoReflect().Descriptor().Name())
+			defer func() {
+				id := r.(interface{ GetWireguardId() uint32 }).GetWireguardId()
+				log.WithField("wireguard_id", id).WithField("success", err == nil).Info("wireguard key audit")
+			}()
+		}
 		if err := resolveResourceUUIDs(ctx, request); err != nil {
-			var response Response
 			return response, err
 		}
 		return handler(ctx, request)

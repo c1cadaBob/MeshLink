@@ -17,8 +17,6 @@ func CreateWireGuard(ctx *app.Context, req *pb.CreateWireGuardRequest) (*pb.Crea
 	log := ctx.Logger().WithField("op", "CreateWireGuard")
 	cfg := defs.WireGuardConfig{WireGuardConfig: req.GetWireguardConfig()}
 
-	log.Debugf("create wireguard service, cfg: %s", cfg.String())
-
 	mgr := ctx.GetApp().GetWireGuardManager()
 	if svc, exists := mgr.GetService(cfg.GetInterfaceName()); exists {
 		if !svc.NeedRecreate(&cfg) {

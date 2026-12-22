@@ -43,7 +43,7 @@ func ReportWireGuardRuntimeInfo(ctx *app.Context, agentID, agentSecret string) e
 		if resp.GetStatus() == nil || resp.GetStatus().GetCode() != pb.RespCode_RESP_CODE_SUCCESS {
 			return fmt.Errorf("wireguard runtime report rejected")
 		}
-		log.Debugf("report wireguard runtime info success, agentID: [%s], resp: %s", agentID, resp.String())
+		log.Debugf("report wireguard runtime info success, agentID: [%s]", agentID)
 	}
 
 	return nil

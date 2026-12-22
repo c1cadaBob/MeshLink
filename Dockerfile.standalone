@@ -21,6 +21,9 @@ RUN --mount=type=cache,id=meshlink-go-modules,target=/go/pkg/mod \
     go mod download
 COPY . .
 COPY --from=frontend /app/www/out ./www/out
+ARG BUILD_GIT_COMMIT
+ARG BUILD_GIT_BRANCH
+ARG BUILD_VERSION
 RUN --mount=type=cache,id=meshlink-go-modules,target=/go/pkg/mod \
     --mount=type=cache,id=meshlink-go-build,target=/root/.cache/go-build \
     bash ./build.sh --skip-frontend --current

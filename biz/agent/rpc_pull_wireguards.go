@@ -74,7 +74,6 @@ func PullWireGuards(ctx *app.Context, agentID, agentSecret string) error {
 	}
 
 	log.Debugf("Agent [%s] has [%d] wireguards, check their status", agentID, len(resp.GetWireguardConfigs()))
-	log.Tracef("wireguardConfigs: %s", resp.String())
 
 	successCnt := 0
 	for _, wireGuard := range resp.GetWireguardConfigs() {

@@ -153,6 +153,16 @@ export interface AgentConnectionInfo {
      * @generated from protobuf field: string program_version = 4
      */
     programVersion: string;
+    /**
+     * 仅来自当前控制连接。旧节点未上报时保留未知。
+     *
+     * @generated from protobuf field: optional string frp_version = 5
+     */
+    frpVersion?: string;
+    /**
+     * @generated from protobuf field: optional string build_revision = 6
+     */
+    buildRevision?: string;
 }
 /**
  * @generated from protobuf enum types_agent.AgentDesiredState
@@ -489,7 +499,9 @@ class AgentConnectionInfo$Type extends MessageType<AgentConnectionInfo> {
             { no: 1, name: "online", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 2, name: "session_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "last_seen_at_ms", kind: "scalar", T: 3 /*ScalarType.INT64*/, L: 0 /*LongType.BIGINT*/ },
-            { no: 4, name: "program_version", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 4, name: "program_version", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "frp_version", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "build_revision", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<AgentConnectionInfo>): AgentConnectionInfo {
@@ -519,6 +531,12 @@ class AgentConnectionInfo$Type extends MessageType<AgentConnectionInfo> {
                 case /* string program_version */ 4:
                     message.programVersion = reader.string();
                     break;
+                case /* optional string frp_version */ 5:
+                    message.frpVersion = reader.string();
+                    break;
+                case /* optional string build_revision */ 6:
+                    message.buildRevision = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -543,6 +561,12 @@ class AgentConnectionInfo$Type extends MessageType<AgentConnectionInfo> {
         /* string program_version = 4; */
         if (message.programVersion !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.programVersion);
+        /* optional string frp_version = 5; */
+        if (message.frpVersion !== undefined)
+            writer.tag(5, WireType.LengthDelimited).string(message.frpVersion);
+        /* optional string build_revision = 6; */
+        if (message.buildRevision !== undefined)
+            writer.tag(6, WireType.LengthDelimited).string(message.buildRevision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

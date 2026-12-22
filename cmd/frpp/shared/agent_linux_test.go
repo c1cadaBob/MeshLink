@@ -190,14 +190,15 @@ func TestWireGuardAgentEndToEnd(t *testing.T) {
 					values[strings.TrimSpace(key)] = strings.TrimSpace(value)
 				}
 			}
-			apKey, err := wgtypes.ParseKey(p.managed[i].GetPrivateKey())
-			require.NoError(t, err)
-			require.Equal(t, apKey.PublicKey().String(), values["PublicKey"])
+			require.True(t, p.managed[i].GetPrivateKey() == "" && p.external[i].GetPrivateKey() == "", "panel reads must omit private keys")
+			require.Equal(t, p.managed[i].GetPublicKey(), values["PublicKey"])
 			require.Equal(t, fmt.Sprintf("127.0.0.1:%d", p.managed[i].GetListenPort()), values["Endpoint"])
 			cidr, err := netip.ParsePrefix(p.external[i].GetLocalAddress())
 			require.NoError(t, err)
 			require.Contains(t, values["AllowedIPs"], cidr.Masked().String())
-			require.True(t, values["PrivateKey"] == p.external[i].GetPrivateKey(), "export must contain its own private key")
+			deviceKey, err := wgtypes.ParseKey(values["PrivateKey"])
+			require.NoError(t, err)
+			require.True(t, deviceKey.PublicKey().String() == p.external[i].GetPublicKey(), "export must contain its own private key")
 			stack, address := wireGuardExternalTestDevice(t, values)
 			if i == 0 {
 				p.source = stack
@@ -228,9 +229,8 @@ func TestWireGuardAgentEndToEnd(t *testing.T) {
 			lastErr = wireGuardTestEcho(p.source, p.destination, p.transport+":"+label)
 			if lastErr == nil {
 				info, ok := runtimeInfo(p.managed[0].GetId())
-				key, err := wgtypes.ParseKey(p.managed[1].GetPrivateKey())
+				publicKey, err := wgtypes.ParseKey(p.managed[1].GetPublicKey())
 				require.NoError(t, err)
-				publicKey := key.PublicKey()
 				matched := false
 				for _, peer := range info.GetPeers() {
 					if peer.GetPublicKey() == publicKey.String() || peer.GetPublicKey() == hex.EncodeToString(publicKey[:]) {
@@ -251,7 +251,7 @@ func TestWireGuardAgentEndToEnd(t *testing.T) {
 					info, ok := runtimeInfo(cfg.GetId())
 					t.Logf("runtime wg=%d available=%t peers=%d", cfg.GetId(), ok, len(info.GetPeers()))
 					for _, peer := range info.GetPeers() {
-						t.Logf("peer key=%s allowed=%v transport=%s handshake=%d rx=%d tx=%d", peer.GetPublicKey(), peer.GetAllowedIps(), peer.GetActiveTransport(), peer.GetLastHandshakeTimeSec(), peer.GetRxBytes(), peer.GetTxBytes())
+						t.Logf("peer transport=%s handshake=%d rx=%d tx=%d", peer.GetActiveTransport(), peer.GetLastHandshakeTimeSec(), peer.GetRxBytes(), peer.GetTxBytes())
 					}
 				}
 				nextLog = time.Now().Add(20 * time.Second)
@@ -262,15 +262,39 @@ func TestWireGuardAgentEndToEnd(t *testing.T) {
 	}
 	for _, p := range paths {
 		checkTraffic(p, "two-agent-relay")
-
 	}
+	// 在相同的真实接入节点读取两次观测。两次之间通过外部设备收发数据，
+	// 验证单设备匹配、近期握手及双向增量，旧的周期缓存无法满足这个断言。
+	livePeer := func(cfg *pb.WireGuardConfig) *pb.WGPeerRuntimeInfo {
+		t.Helper()
+		sample := &pb.GetWireGuardRuntimeInfoResponse{}
+		api("/api/v2/wg/runtime/check", &pb.GetWireGuardRuntimeInfoRequest{Uuid: proto.String(cfg.GetUuid())}, sample)
+		info := sample.GetWgDeviceRuntimeInfo()
+		require.True(t, info.GetPrivateKey() == "" && len(info.GetPeerConfigMap()) == 0)
+		require.Len(t, info.GetPeers(), 1)
+		peer := info.GetPeers()[0]
+		require.True(t, peer.GetPresharedKey() == "" && peer.GetEndpoint() == "")
+		key, err := wgtypes.ParseKey(cfg.GetPublicKey())
+		require.NoError(t, err)
+		require.True(t, peer.GetPublicKey() == key.String() || peer.GetPublicKey() == hex.EncodeToString(key[:]))
+		require.WithinDuration(t, time.Now(), time.Unix(int64(peer.GetLastHandshakeTimeSec()), 0), 3*time.Minute)
+		return peer
+	}
+	for _, p := range paths {
+		before := livePeer(p.external[0])
+		require.NoError(t, wireGuardTestEcho(p.source, p.destination, "live-check"))
+		after := livePeer(p.external[0])
+		require.Greater(t, after.GetRxBytes(), before.GetRxBytes())
+		require.Greater(t, after.GetTxBytes(), before.GetTxBytes())
+	}
+	t.Log("live checks: fresh bidirectional traffic observed on all three networks")
+
 	// external 查询只读取 Master 收到的周期上报，不能被直接运行查询替代。
 	checkReports := func() {
 		for _, p := range paths {
 			for _, cfg := range p.external {
-				key, err := wgtypes.ParseKey(cfg.GetPrivateKey())
+				publicKey, err := wgtypes.ParseKey(cfg.GetPublicKey())
 				require.NoError(t, err)
-				publicKey := key.PublicKey()
 				require.Eventually(t, func() bool {
 					info, ok := runtimeInfo(cfg.GetId())
 					if !ok || len(info.GetPeers()) != 1 {

@@ -31,8 +31,8 @@ func ParseWGRunningInfo(raw string) (*pb.WGDeviceRuntimeInfo, error) {
 		k := ln[:eq]
 		v := ln[eq+1:]
 		switch k {
-		case "private_key":
-			dev.PrivateKey = v
+		case "private_key", "preshared_key":
+			continue // 节点运行报告不采集密钥。
 		case "listen_port":
 			if p, err := strconv.ParseUint(v, 10, 32); err == nil {
 				dev.ListenPort = uint32(p)
@@ -49,10 +49,6 @@ func ParseWGRunningInfo(raw string) (*pb.WGDeviceRuntimeInfo, error) {
 			// 新 peer 开始
 			flushPeer()
 			cur = &pb.WGPeerRuntimeInfo{PublicKey: v}
-		case "preshared_key":
-			if cur != nil {
-				cur.PresharedKey = v
-			}
 		case "allowed_ip":
 			if cur != nil {
 				cur.AllowedIps = append(cur.AllowedIps, v)

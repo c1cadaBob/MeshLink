@@ -8,12 +8,7 @@ import type {
 import type { ServiceRuntimeDisplay } from "@/lib/service-runtime"
 import { getServiceAccessPoints } from "@/lib/service-runtime"
 import { useServiceGraphRuntime } from "@/lib/query/service-graph"
-import { decodeConfigJson } from "@/lib/api/frp/config"
-import {
-  readServiceAddressDraft,
-  readServiceEntry,
-  readServiceURLs,
-} from "@/lib/service-url"
+import { readServiceEndpoints } from "@/lib/service-url"
 import {
   RuntimeGraphNode,
   RuntimeGraphField,
@@ -94,21 +89,6 @@ export function ServiceAccessGraphNode({
   )
 }
 
-function readGraphService(proxy: FRPClientProxyInfo, server?: FRPServerInfo) {
-  let config: Record<string, unknown> = { type: proxy.proxyType }
-  try {
-    config = decodeConfigJson(proxy.typedConfigJson) as Record<string, unknown>
-  } catch {
-    /* 原文没有投影时仍显示资源与未知地址。 */
-  }
-  return {
-    config,
-    draft: readServiceAddressDraft(config, server),
-    entry: readServiceEntry(server),
-    urls: readServiceURLs(config, server, proxy.publicUrl),
-  }
-}
-
 export function ServiceTargetGraphNode({
   proxy,
   server,
@@ -117,7 +97,7 @@ export function ServiceTargetGraphNode({
   server?: FRPServerInfo
 }) {
   const { t } = useTranslation()
-  const { urls } = readGraphService(proxy, server)
+  const { urls } = readServiceEndpoints(proxy, server)
   return (
     <RuntimeGraphNode label={t("service.target")}>
       {proxy.workerId ? (
@@ -142,7 +122,7 @@ export function ServiceGraphDetails({
   display,
 }: ServiceGraphProps & { server?: FRPServerInfo }) {
   const { t } = useTranslation()
-  const { config, draft, entry, urls } = readGraphService(proxy, server)
+  const { config, draft, entry, urls } = readServiceEndpoints(proxy, server)
   const runtime = useServiceGraphRuntime(proxy, client, active, display)
   const listenerKnown =
     ["tcp", "udp", "http", "https"].includes(String(config.type)) &&

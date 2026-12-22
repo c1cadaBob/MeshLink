@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useNavigate, useSearchParams } from "react-router"
+import { Link, useNavigate, useSearchParams } from "react-router"
 import { useStore } from "@nanostores/react"
 import { useTranslation } from "react-i18next"
 import { RefreshCwIcon } from "lucide-react"
@@ -25,8 +25,11 @@ import { refreshResourceQueries } from "@/lib/query/resource-refresh"
 import {
   isSameServiceSnapshot,
   readServiceDraft,
+  readServiceConnection,
+  isPrivateServiceProtocol,
   serviceUpdateRequest,
 } from "@/lib/service-config"
+import { readServiceEndpoints } from "@/lib/service-url"
 import type { ServiceDraft } from "@/lib/service-config"
 import type { DraftBaselineRules } from "@/lib/draft-baseline"
 import { useDraftBaseline } from "@/hooks/use-draft-baseline"
@@ -66,6 +69,7 @@ import {
 import { CopyButton } from "@/components/base/copy-button"
 import { RequestError } from "@/components/base/request-error"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
+import { ConfigurationLayout } from "@/components/base/configuration-layout"
 import { UnsavedChangesGuard } from "@/components/base/unsaved-changes-guard"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -214,6 +218,13 @@ function ServiceDetailEditor({
     !!runtime.error || !!node.error || !!error
   )
   const status = getServiceRuntimeStatus(display)
+  const privateService = isPrivateServiceProtocol(proxy.proxyType)
+  const tunnel = readServiceConnection(parent.commonConfigJson)
+  const { urls, draft: endpoints } = readServiceEndpoints(
+    proxy,
+    server.data?.server
+  )
+  const setupComplete = params.get("setup") === "complete"
   const addresses = getServiceAccessPoints(
     proxy,
     server.data?.server,
@@ -349,35 +360,80 @@ function ServiceDetailEditor({
           keepMounted
           className="flex min-w-0 flex-col gap-4"
         >
-          {params.get("setup") === "complete" && (
-            <section className="flex flex-col gap-3 surface-panel p-4 text-body">
-              <h2 className="text-section">{t("setup.createdTitle")}</h2>
-              <p className="color-muted">{t("setup.createdHelp")}</p>
-              <div>
-                <ResourceStatusBadge status={status} />
-              </div>
-              <ol className="list-decimal space-y-2 pl-5">
-                <li>{t("setup.verifyLocal")}</li>
-                <li>{t("setup.verifyFirewall")}</li>
-                <li>{t("setup.verifyExternal")}</li>
-              </ol>
-              {addresses.map((address, index) => (
-                <div
-                  key={index}
-                  className="flex min-w-0 items-center gap-2 text-table"
-                >
-                  <span className="min-w-0 wrap-anywhere">{address.text}</span>
-                  <CopyButton
-                    value={address.text}
-                    label={t("common.actions.copy")}
-                  />
+          <ConfigurationLayout
+            title={t(
+              setupComplete ? "setup.createdTitle" : "setup.verifyAccess"
+            )}
+            defaultOpen={setupComplete}
+          >
+            <p className="text-body color-muted">{t("setup.createdHelp")}</p>
+            <ol className="list-decimal space-y-3 pl-5 text-body">
+              <li>
+                {t("setup.verifyLocal")}
+                {urls.targetURL && (
+                  <p className="mt-1 text-table wrap-anywhere color-muted">
+                    {node.data?.agent?.name || t("setup.serviceDevice")} ·{" "}
+                    {urls.targetURL}
+                  </p>
+                )}
+              </li>
+              <li>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>{t("setup.verifyTunnel")}</span>
+                  <ResourceStatusBadge status={status} />
                 </div>
-              ))}
-              <p className="text-ui color-muted">
-                {t("setup.createdTroubleshoot")}
-              </p>
-            </section>
-          )}
+                {tunnel && (
+                  <p className="mt-1 text-table wrap-anywhere color-muted">
+                    {t("ingress.fields.connectUrl")} · {tunnel}
+                  </p>
+                )}
+              </li>
+              {privateService ? (
+                <li>
+                  {t("setup.verifyVisitor")}{" "}
+                  <Link className="text-link" to="/frp/clients">
+                    {t("connectionGuide.manageConnectors")}
+                  </Link>
+                </li>
+              ) : (
+                <>
+                  <li>
+                    {t("setup.verifyFirewall", {
+                      protocol: proxy.proxyType === "udp" ? "UDP" : "TCP",
+                    })}
+                    {Number(endpoints.listenerPort) > 0 && (
+                      <p className="mt-1 text-table wrap-anywhere color-muted">
+                        {t("runtimeGraph.serviceListener")} ·{" "}
+                        {proxy.proxyType.toUpperCase()} {endpoints.listenerPort}
+                      </p>
+                    )}
+                  </li>
+                  <li>
+                    {t(
+                      proxy.proxyType === "udp"
+                        ? "setup.verifyUDP"
+                        : "setup.verifyExternal"
+                    )}
+                  </li>
+                </>
+              )}
+            </ol>
+            {addresses.map((address, index) => (
+              <div
+                key={index}
+                className="flex min-w-0 items-center gap-2 text-table"
+              >
+                <span className="min-w-0 wrap-anywhere">{address.text}</span>
+                <CopyButton
+                  value={address.text}
+                  label={t("common.actions.copy")}
+                />
+              </div>
+            ))}
+            <p className="text-ui color-muted">
+              {t("setup.createdTroubleshoot")}
+            </p>
+          </ConfigurationLayout>
           {proxy.workerId && <WorkerTarget id={proxy.workerId} />}
           <ServiceFlow
             display={display}

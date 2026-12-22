@@ -14,9 +14,84 @@ import {
   validateFRPServerAddressRows,
   validateFRPServerAccessHostRows,
   readFRPServerForm,
+  gatewaySetupAddress,
+  supportsGatewaySetup,
   buildFRPServerCreateRequest,
   buildFRPServerUpdateRequest,
 } from "./frp-server-config"
+
+test("网关向导分别保存公网隧道端口和监听端口，重新打开仍保留映射", () => {
+  const values = gatewaySetupAddress(
+    { ...readFRPServerForm(), name: "edge", agentId: "node" },
+    "2001:db8::1",
+    7000,
+    17000
+  )
+  const request = CreateFRPServerRequest.fromBinary(
+    CreateFRPServerRequest.toBinary(buildFRPServerCreateRequest(values))
+  )
+  assert.deepEqual(request.connectUrls, ["tcp://[2001:db8::1]:17000"])
+  assert.deepEqual(request.accessHosts, ["2001:db8::1"])
+  assert.equal(
+    (decodeConfigJson(request.serverConfigJson!) as { bindPort: number })
+      .bindPort,
+    7000
+  )
+  const saved = readFRPServerForm(
+    FRPServerInfo.create({
+      name: request.name,
+      agentId: request.agentId,
+      platformAuth: request.platformAuth,
+      connectUrls: request.connectUrls,
+      accessHosts: request.accessHosts,
+      configMode: request.configMode,
+      serverConfigJson: request.serverConfigJson,
+    })
+  )
+  assert.equal(supportsGatewaySetup(saved), true)
+  assert.equal(saved.bindPort, 7000)
+  assert.deepEqual(saved.connectUrls, values.connectUrls)
+  const linked = gatewaySetupAddress(saved, "edge.example.com", 9000)
+  assert.deepEqual(buildFRPServerCreateRequest(linked).connectUrls, [
+    "tcp://edge.example.com:9000",
+  ])
+})
+
+test("网关向导拒绝无效的任一端口，不能静默覆盖多地址或不同协议的网关", () => {
+  const initial = { ...readFRPServerForm(), name: "edge", agentId: "node" }
+  for (const invalid of [NaN, 0, 1.5, 65536]) {
+    for (const [local, external] of [
+      [7000, invalid],
+      [invalid, 17000],
+    ]) {
+      assert.throws(() =>
+        buildFRPServerCreateRequest(
+          gatewaySetupAddress(initial, "edge.example.com", local, external)
+        )
+      )
+    }
+  }
+  const single = gatewaySetupAddress(initial, "edge.example.com", 7000)
+  assert.equal(supportsGatewaySetup(single), true)
+  assert.equal(
+    supportsGatewaySetup({
+      ...single,
+      connectUrls: ["wss://edge.example.com:443"],
+    }),
+    false
+  )
+  assert.equal(
+    supportsGatewaySetup({ ...single, accessHosts: ["app.example.com"] }),
+    false
+  )
+  assert.equal(
+    supportsGatewaySetup({
+      ...single,
+      accessHosts: [...single.accessHosts, "app.example.com"],
+    }),
+    false
+  )
+})
 
 test("表单应用保留高级字段和版本", () => {
   const server = FRPServerInfo.create({
@@ -253,10 +328,10 @@ test("外部登记阻止无效服务端口，TCP监听必须为正端口", () =>
 })
 
 test("tunnel address errors stay on the row that is wrong", () => {
-  assert.deepEqual(
-    validateFRPServerAddressRows(["tcp://127.0.0.1:7000", ""]),
-    [undefined, "empty"]
-  )
+  assert.deepEqual(validateFRPServerAddressRows(["tcp://127.0.0.1:7000", ""]), [
+    undefined,
+    "empty",
+  ])
   assert.deepEqual(
     validateFRPServerAddressRows([
       "tcp://a.test:7000",

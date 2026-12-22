@@ -61,6 +61,8 @@ export function ServiceSetupForm({
   const [target, setTarget] = useState(() => parseAddress(view.targetText))
   const listener = parseAddress(view.listenerText)
   const privateService = serviceAccessMode(view.protocol) === "private"
+  const missingKey =
+    privateService && !String(view.fields.secretKey ?? "").trim()
   const online =
     getAgentConnectionStatus(node.error ? undefined : node.data?.agent).tone ===
     "success"
@@ -84,7 +86,7 @@ export function ServiceSetupForm({
     !view.listenerError &&
     !!target.host &&
     !!target.port &&
-    (!privateService || !!view.fields.secretKey)
+    !missingKey
   const titles = [
     t("setup.chooseDevices"),
     t("setup.localService"),
@@ -137,7 +139,7 @@ export function ServiceSetupForm({
           <div>
             <h2 className="text-section">{t("setup.chooseDevices")}</h2>
             <p className="mt-1 text-body color-muted">
-              {t("setup.devicesHelp")}
+              {t(privateService ? "setup.privateHelp" : "setup.devicesHelp")}
             </p>
           </div>
           <div className="grid items-start gap-4 md:grid-cols-2">
@@ -319,7 +321,7 @@ export function ServiceSetupForm({
           )}
           {attempted && !fieldsValid && (
             <p role="alert" className="text-ui color-destructive">
-              {t("setup.fixFields")}
+              {t(missingKey ? "setup.secretRequired" : "setup.fixFields")}
             </p>
           )}
           <div className="rounded-lg border bg-muted/30 p-3 text-body">
@@ -346,16 +348,34 @@ export function ServiceSetupForm({
             <RuntimeGraphField label={t("setup.publicGateway")}>
               {server?.name}
             </RuntimeGraphField>
+            <RuntimeGraphField label={t("ingress.fields.connectUrl")}>
+              {value.connectUrl ||
+                server?.connectUrls[0] ||
+                t("setup.addressPending")}
+            </RuntimeGraphField>
             <RuntimeGraphField label={t("setup.localService")}>
               {view.targetText}
             </RuntimeGraphField>
-            <RuntimeGraphField label={t("setup.externalAddress")}>
+            <RuntimeGraphField
+              label={t(
+                privateService ? "service.accessMode" : "setup.externalAddress"
+              )}
+            >
               {privateService ? t("service.privateAccessHint") : address}
             </RuntimeGraphField>
           </div>
           <div className="rounded-lg border bg-muted/30 p-3 text-body">
-            <p>{t("setup.firewallHelp", { port: listener.port })}</p>
-            <p className="mt-2 color-muted">{t("setup.afterCreate")}</p>
+            <p>
+              {privateService
+                ? t("connectionGuide.privateHelp")
+                : t("setup.firewallHelp", {
+                    protocol: view.protocol.toUpperCase(),
+                    port: listener.port,
+                  })}
+            </p>
+            {!privateService && (
+              <p className="mt-2 color-muted">{t("setup.afterCreate")}</p>
+            )}
           </div>
           {!placementValid && (
             <p role="alert" className="text-ui color-warning">

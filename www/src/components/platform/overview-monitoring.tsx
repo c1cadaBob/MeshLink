@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/select"
 import type { GetPlatformOverviewResponse } from "@/lib/pb/api_user"
 import {
+  buildRevision,
+  overviewBuilds,
   overviewLoad,
   overviewNodeTop,
   overviewTrend,
@@ -45,6 +47,8 @@ export function OverviewVersions({
   const { t } = useTranslation()
   // 1. 读取同一快照中的 Master 版本和节点版本分组。
   const groups = overviewVersions(data.agents, data.masterVersion)
+  const builds = overviewBuilds(data)
+  const revision = buildRevision(data.masterBuildRevision)
   const unversionedLabels = {
     onlineUnknown: "metrics.onlineUnknown",
     offline: "metrics.offlineUnknown",
@@ -66,6 +70,13 @@ export function OverviewVersions({
           {data.masterVersion || "—"}
         </span>
       </h3>
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 px-4 pt-3 text-ui color-muted">
+        <span>FRP {data.masterFrpVersion || t("common.unknown")}</span>
+        <span title={revision}>
+          {t("metrics.revision")}{" "}
+          {revision?.slice(0, 10) || t("common.unknown")}
+        </span>
+      </div>
       <ul className="grid gap-2 p-4 empty:hidden">
         {groups.map((group) => {
           const label =
@@ -124,6 +135,14 @@ export function OverviewVersions({
           )
         })}
       </ul>
+      {(builds.different > 0 || builds.unknown > 0) && (
+        <Link
+          to="/agents"
+          className="block border-t px-4 py-2 text-ui underline-offset-4 hover:underline"
+        >
+          {t("metrics.buildComparison", builds)}
+        </Link>
+      )}
     </section>
   )
 }

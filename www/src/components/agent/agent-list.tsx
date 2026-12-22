@@ -52,6 +52,7 @@ import { listSortFields, readListQuery, writeListQuery } from "@/lib/list-query"
 import { useClampListPage } from "@/hooks/use-clamp-list-page"
 import { getAgentMetricsFreshness } from "@/lib/agent-metrics"
 import { agentMetricsLoad } from "@/lib/platform-overview"
+import { AgentVersion } from "./agent-version"
 import { usePageVisible } from "@/lib/query/visibility"
 import type { ListQuery } from "@/lib/list-query"
 import {
@@ -190,7 +191,7 @@ export function AgentList() {
     {
       id: "version",
       header: t("agent.detail.version"),
-      cell: (agent) => agent.connection?.programVersion || "—",
+      cell: (agent) => <AgentVersion agent={agent} />,
     },
     {
       id: "desiredState",

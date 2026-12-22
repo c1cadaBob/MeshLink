@@ -69,6 +69,8 @@ func TestGetWireGuardRuntimeInfo_ExternalAttributesFromAccessPointReport(t *test
 		Peers: []*pb.WGPeerRuntimeInfo{
 			{
 				PublicKey:            fx.pub,
+				PresharedKey:         "placeholder",
+				Extra:                map[string]string{"preshared_key": "placeholder"},
 				TxBytes:              12345,
 				RxBytes:              6789,
 				LastHandshakeTimeSec: uint64(now.Add(-60 * time.Second).Unix()),
@@ -105,6 +107,9 @@ func TestGetWireGuardRuntimeInfo_ExternalAttributesFromAccessPointReport(t *test
 	}
 	if peer.GetPublicKey() != fx.pub {
 		t.Fatalf("expected peer public key %q, got %q", fx.pub, peer.GetPublicKey())
+	}
+	if peer.GetPresharedKey() != "" || len(peer.GetExtra()) > 0 {
+		t.Fatal("external peer exposed sensitive runtime fields")
 	}
 	if peer.GetTxBytes() != 12345 || peer.GetRxBytes() != 6789 {
 		t.Fatalf("expected tx/rx bytes to pass through, got tx=%d rx=%d", peer.GetTxBytes(), peer.GetRxBytes())
@@ -229,7 +234,11 @@ func TestGetWireGuardRuntimeInfo_ManagedUsesWireGuardIDAndPeerPublicKey(t *testi
 		if gotAgentID != agentID || interfaceName != second.Name {
 			t.Fatalf("unexpected runtime RPC target client=%q interface=%q", gotAgentID, interfaceName)
 		}
-		resp.WgDeviceRuntimeInfo = &pb.WGDeviceRuntimeInfo{Peers: []*pb.WGPeerRuntimeInfo{{PublicKey: firstPublicKey}}}
+		resp.WgDeviceRuntimeInfo = &pb.WGDeviceRuntimeInfo{
+			PrivateKey: "placeholder", Extra: map[string]string{"private_key": "placeholder"},
+			Peers:         []*pb.WGPeerRuntimeInfo{{PublicKey: firstPublicKey, PresharedKey: "placeholder"}},
+			PeerConfigMap: map[string]*pb.WireGuardPeerConfig{firstPublicKey: {PresharedKey: "placeholder"}},
+		}
 		return nil
 	}
 	defer func() { callGetWireGuardRuntimeInfo = original }()
@@ -240,6 +249,10 @@ func TestGetWireGuardRuntimeInfo_ManagedUsesWireGuardIDAndPeerPublicKey(t *testi
 		t.Fatalf("get managed runtime: %v", err)
 	}
 	info := resp.GetWgDeviceRuntimeInfo()
+	if info.GetPrivateKey() != "" || len(info.GetExtra()) != 0 || info.GetPeers()[0].GetPresharedKey() != "" ||
+		info.GetPeerConfigMap()[firstPublicKey].GetPresharedKey() != "" {
+		t.Fatal("managed runtime exposed sensitive fields from an older agent")
+	}
 	if info.GetDisplayName() != "second device" {
 		t.Fatalf("same-client members must resolve self by WG ID, got %q", info.GetDisplayName())
 	}

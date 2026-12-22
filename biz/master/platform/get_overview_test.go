@@ -140,6 +140,8 @@ func TestPlatformOverviewMetrics(t *testing.T) {
 	snapshot, err := getPlatformOverview(ctx, user, time.Now())
 	require.NoError(t, err)
 	require.Equal(t, conf.GetVersion().GitVersion, snapshot.GetMasterVersion())
+	require.NotEmpty(t, snapshot.GetMasterFrpVersion())
+	require.Equal(t, conf.GetVersion().FRPVersion, snapshot.GetMasterFrpVersion())
 	require.Len(t, snapshot.GetAgents(), 2)
 	byID := map[string]*pb.AgentInfo{}
 	for _, info := range snapshot.GetAgents() {

@@ -303,7 +303,7 @@ message RotateWireGuardKeyRequest {
 
 message RotateWireGuardKeyResponse {
   optional common.Status status = 1;
-  optional string conf = 2; // external 面板生成模式:轮换后的新 conf;managed 为空
+  optional string conf = 2; // 兼容旧版，轮换后须单独调用 GetExternalDeviceConf 导出
 }
 
 message DiagnoseNetworkRequest {

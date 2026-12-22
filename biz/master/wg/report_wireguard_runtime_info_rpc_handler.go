@@ -36,6 +36,7 @@ func ReportWireGuardRuntimeInfo(ctx *app.Context, req *pb.ReportWireGuardRuntime
 	if req.GetRuntimeInfo().GetAgentId() != owner.AgentID || req.GetRuntimeInfo().GetInterfaceName() != interfaceName {
 		return nil, errors.New("wireguard runtime identity mismatch")
 	}
+	redactRuntimeSecrets(req.GetRuntimeInfo())
 	networkTopologyCache := ctx.GetApp().GetNetworkTopologyCache()
 	networkTopologyCache.SetRuntimeInfo(uint(wgIfce.ID), req.GetRuntimeInfo())
 

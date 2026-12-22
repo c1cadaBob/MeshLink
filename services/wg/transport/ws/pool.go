@@ -448,15 +448,16 @@ func (p *PeerConnPool) dialSlot(index int, generation uint64) {
 					return
 				}
 				lane.Start()
-				if p.laneInstalled != nil {
-					p.laneInstalled(index, lane)
-				}
 				wasActive := lane.Healthy()
 				if wasActive && p.observer.active != nil {
 					p.observer.active(1)
 				}
 				if wasActive {
 					p.recordLaneConnected(index)
+				}
+				// 测试收到安装通知后会立即关闭对端，必须先完成本轮连接统计。
+				if p.laneInstalled != nil {
+					p.laneInstalled(index, lane)
 				}
 				failures = 0
 				if index == 0 {

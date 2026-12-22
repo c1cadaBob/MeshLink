@@ -16,6 +16,7 @@ import type {
 import { FRPDesiredState } from "./pb/types_frp"
 import { decodeConfigJson } from "./api/frp/config"
 import { readServiceHTTPPort } from "./service-url"
+import { isPrivateServiceProtocol } from "./service-config"
 
 export type ServiceRuntimeDisplay = FRPRuntimeDisplay & {
   overallStopped: "agent" | "client" | undefined
@@ -118,6 +119,7 @@ export function getServiceAccessPoints(
   server: FRPServerInfo | undefined,
   status: ProxyWorkingStatus | undefined
 ): Array<{ text: string; url?: string }> {
+  if (isPrivateServiceProtocol(proxy.proxyType)) return []
   let config: Record<string, unknown> = {}
   try {
     config = decodeConfigJson(proxy.typedConfigJson) as Record<string, unknown>

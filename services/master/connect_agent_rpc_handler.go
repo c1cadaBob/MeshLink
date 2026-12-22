@@ -28,6 +28,8 @@ func (s *server) Connect(stream pb.Master_ConnectServer) error {
 	// 2. 确认注册后发布控制连接。
 	connector := defs.NewConnector(first.GetAgentId(), uuid.NewString(), stream)
 	connector.ProgramVersion = registration.GetProgramVersion()
+	connector.FRPVersion = registration.GetFrpVersion()
+	connector.BuildRevision = registration.GetBuildRevision()
 	defer connector.Terminate(nil)
 	data, _ := proto.Marshal(&pb.AgentRegistered{ProtocolVersion: agentProtocolVersion})
 	ack := &pb.MasterMessage{

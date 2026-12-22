@@ -78,11 +78,8 @@ func TestCreateExternalDevice_PanelGeneratedKeys(t *testing.T) {
 	if created.GetInterfaceName() != "" || created.GetDisplayName() != "dev1" {
 		t.Fatalf("expected external name to be empty and display name persisted, got name=%q display=%q", created.GetInterfaceName(), created.GetDisplayName())
 	}
-	if created.GetPrivateKey() == "" {
-		t.Fatalf("expected non-empty private key in panel-generated mode")
-	}
-	if created.GetPublicKey() != "" {
-		t.Fatalf("expected empty public key in panel-generated mode, got %q", created.GetPublicKey())
+	if created.GetPrivateKey() != "" || created.GetPublicKey() == "" || !created.GetPanelManagedKey() {
+		t.Fatal("creation must report the public identity and key mode only")
 	}
 	// D-cli:external 不再伪造 shadow client,pb 边界上 agent_id 翻译成空串。
 	if created.GetAgentId() != "" {
@@ -121,8 +118,8 @@ func TestCreateExternalDevice_UserSuppliedPublicKey(t *testing.T) {
 		t.Fatalf("expected success, got err: %v", err)
 	}
 	created := resp.GetWireguardConfig()
-	if created.GetPrivateKey() != "" {
-		t.Fatalf("expected empty private key in user-supplied-pubkey mode, got %q", created.GetPrivateKey())
+	if created.GetPrivateKey() != "" || created.GetPanelManagedKey() {
+		t.Fatal("incorrect key mode for user-supplied public key")
 	}
 	if created.GetPublicKey() != pub {
 		t.Fatalf("expected public key %q, got %q", pub, created.GetPublicKey())
@@ -306,7 +303,7 @@ func TestUpdateExternalDevice_WhitelistFieldsOnly(t *testing.T) {
 	if updated.GetMemberKind() != defs.WGMemberExternal {
 		t.Fatalf("member_kind must not change via update, got %q", updated.GetMemberKind())
 	}
-	if updated.GetPrivateKey() != created.GetPrivateKey() {
+	if updated.GetPrivateKey() != "" || updated.GetPublicKey() != created.GetPublicKey() || !updated.GetPanelManagedKey() {
 		t.Fatalf("private key must not change via update")
 	}
 	if updated.GetAgentId() != created.GetAgentId() {

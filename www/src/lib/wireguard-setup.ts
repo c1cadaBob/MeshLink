@@ -80,7 +80,7 @@ export function externalConfigIdentity(config: WireGuardConfig) {
   return JSON.stringify([
     config.uuid,
     config.publicKey,
-    config.privateKey,
+    config.panelManagedKey,
     config.localAddress,
     config.accessPointUuid,
     config.accessPointWgId,

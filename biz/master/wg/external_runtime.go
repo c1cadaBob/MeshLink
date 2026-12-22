@@ -47,9 +47,13 @@ func externalRuntimePeer(cache app.NetworkTopologyCache, dev *models.WireGuard) 
 		return nil
 	}
 
-	// 2. 匹配 kernel 上报的 base64 公钥或 embedded 上报的 hex 公钥。
+	return matchExternalRuntimePeer(apInfo, dev)
+}
+
+// 主动验收与周期快照都要识别 kernel 的 base64 和 embedded 的 hex 公钥。
+func matchExternalRuntimePeer(apInfo *pb.WGDeviceRuntimeInfo, dev *models.WireGuard) *pb.WGPeerRuntimeInfo {
 	pub, err := dev.DerivePublicKey()
-	if err != nil {
+	if err != nil || pub == "" {
 		return nil
 	}
 	hexPub := ""

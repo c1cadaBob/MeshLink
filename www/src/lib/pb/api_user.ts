@@ -410,6 +410,14 @@ export interface GetPlatformOverviewResponse {
      * @generated from protobuf field: optional common.GeoLocation master_location = 15
      */
     masterLocation?: GeoLocation;
+    /**
+     * @generated from protobuf field: optional string master_frp_version = 16
+     */
+    masterFrpVersion?: string;
+    /**
+     * @generated from protobuf field: optional string master_build_revision = 17
+     */
+    masterBuildRevision?: string;
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class GetUserInfoRequest$Type extends MessageType<GetUserInfoRequest> {
@@ -1493,7 +1501,9 @@ class GetPlatformOverviewResponse$Type extends MessageType<GetPlatformOverviewRe
             { no: 12, name: "worker_deployments", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => OverviewWorkerDeployment },
             { no: 13, name: "interfaces", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => OverviewInterface },
             { no: 14, name: "wg_links", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => OverviewWGLink },
-            { no: 15, name: "master_location", kind: "message", T: () => GeoLocation }
+            { no: 15, name: "master_location", kind: "message", T: () => GeoLocation },
+            { no: 16, name: "master_frp_version", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 17, name: "master_build_revision", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<GetPlatformOverviewResponse>): GetPlatformOverviewResponse {
@@ -1565,6 +1575,12 @@ class GetPlatformOverviewResponse$Type extends MessageType<GetPlatformOverviewRe
                 case /* optional common.GeoLocation master_location */ 15:
                     message.masterLocation = GeoLocation.internalBinaryRead(reader, reader.uint32(), options, message.masterLocation);
                     break;
+                case /* optional string master_frp_version */ 16:
+                    message.masterFrpVersion = reader.string();
+                    break;
+                case /* optional string master_build_revision */ 17:
+                    message.masterBuildRevision = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1622,6 +1638,12 @@ class GetPlatformOverviewResponse$Type extends MessageType<GetPlatformOverviewRe
         /* optional common.GeoLocation master_location = 15; */
         if (message.masterLocation)
             GeoLocation.internalBinaryWrite(message.masterLocation, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
+        /* optional string master_frp_version = 16; */
+        if (message.masterFrpVersion !== undefined)
+            writer.tag(16, WireType.LengthDelimited).string(message.masterFrpVersion);
+        /* optional string master_build_revision = 17; */
+        if (message.masterBuildRevision !== undefined)
+            writer.tag(17, WireType.LengthDelimited).string(message.masterBuildRevision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

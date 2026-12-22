@@ -3,7 +3,9 @@ package dao
 import (
 	"fmt"
 
+	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/models"
+	"github.com/VaalaCat/frp-panel/services/wg"
 	"gorm.io/gorm"
 )
 
@@ -33,6 +35,32 @@ func ownedEndpointAssociation(userInfo models.UserInfo) func(*gorm.DB) *gorm.DB 
 	}
 }
 
+// 外部设备只使用接入点的 UDP 地址。直接修改端点不会更新接口时间，
+// 在同一事务内仅清除相关设备的导出时间，避免其他接入点的配置也被标记过期。
+func invalidateEndpointExports(tx *gorm.DB, user models.UserInfo, before, after *models.EndpointEntity) error {
+	accessPoint := func(ep *models.EndpointEntity) uint {
+		if ep == nil || wg.EndpointTransportNameFromFields(ep.Type, ep.Uri) != defs.TransportUDP {
+			return 0
+		}
+		return ep.WireGuardIDOrZero()
+	}
+	oldID, newID := accessPoint(before), accessPoint(after)
+	if oldID == newID && (oldID == 0 || (before.Host == after.Host && before.Port == after.Port)) {
+		return nil
+	}
+	ids := make([]uint, 0, 2)
+	if oldID != 0 {
+		ids = append(ids, oldID)
+	}
+	if newID != 0 && newID != oldID {
+		ids = append(ids, newID)
+	}
+	return tx.Model(&models.WireGuard{}).
+		Where("user_id = ? AND tenant_id = ? AND member_kind = ?", user.GetUserID(), user.GetTenantID(), defs.WGMemberExternal).
+		Where("access_point_wg_id IN ? AND conf_generated_at IS NOT NULL", ids).
+		UpdateColumn("conf_generated_at", nil).Error
+}
+
 func (m *endpointMutation) CreateEndpoint(userInfo models.UserInfo, endpoint *models.EndpointEntity) error {
 	if endpoint == nil {
 		return fmt.Errorf("invalid endpoint entity")
@@ -43,7 +71,12 @@ func (m *endpointMutation) CreateEndpoint(userInfo models.UserInfo, endpoint *mo
 	endpoint.UserID = userInfo.GetUserID()
 	endpoint.TenantID = userInfo.GetTenantID()
 	db := m.ctx.GetApp().GetDBManager().GetDefaultDB()
-	return db.Create(&models.Endpoint{EndpointEntity: endpoint}).Error
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&models.Endpoint{EndpointEntity: endpoint}).Error; err != nil {
+			return err
+		}
+		return invalidateEndpointExports(tx, userInfo, nil, endpoint)
+	})
 }
 
 func (m *endpointMutation) UpdateEndpoint(userInfo models.UserInfo, id uint, endpoint *models.EndpointEntity) error {
@@ -51,18 +84,19 @@ func (m *endpointMutation) UpdateEndpoint(userInfo models.UserInfo, id uint, end
 		return fmt.Errorf("invalid endpoint id or entity")
 	}
 	db := m.ctx.GetApp().GetDBManager().GetDefaultDB()
-	// D-owner: Save() 全列覆盖,调用方若传入不含 user_id/tenant_id 的 entity 会把属主清零;
-	// update 语义上不改属主(归属只在 create 时 stamp),故显式 Omit 这两列,保留库中既有值。
-	// 归属校验:Save 前先按 user_id+tenant_id 过滤 First 一次,非归属者查不到、直接拒绝写入。
-	var owned models.Endpoint
-	if err := db.Where("user_id = ? AND tenant_id = ?", userInfo.GetUserID(), userInfo.GetTenantID()).
-		Where(&models.Endpoint{Model: gorm.Model{ID: id}}).First(&owned).Error; err != nil {
-		return err
-	}
-	endpoint.UserID, endpoint.TenantID = owned.UserID, owned.TenantID
-	return db.Where(&models.Endpoint{
-		Model: gorm.Model{ID: id},
-	}).Omit("user_id", "tenant_id", "uuid").Save(&models.Endpoint{Model: gorm.Model{ID: id}, EndpointEntity: endpoint}).Error
+	return db.Transaction(func(tx *gorm.DB) error {
+		var owned models.Endpoint
+		if err := tx.Scopes(ownedEndpointAssociation(userInfo)).First(&owned, id).Error; err != nil {
+			return err
+		}
+		endpoint.UserID, endpoint.TenantID = owned.UserID, owned.TenantID
+		if err := tx.Model(&models.Endpoint{}).Scopes(ownedEndpointAssociation(userInfo)).Where("id = ?", id).
+			Select("Host", "Port", "Type", "Uri", "AgentID", "WireGuardID").
+			Updates(&models.Endpoint{EndpointEntity: endpoint}).Error; err != nil {
+			return err
+		}
+		return invalidateEndpointExports(tx, userInfo, owned.EndpointEntity, endpoint)
+	})
 }
 
 func (m *endpointMutation) DeleteEndpoint(userInfo models.UserInfo, id uint) error {
@@ -70,8 +104,16 @@ func (m *endpointMutation) DeleteEndpoint(userInfo models.UserInfo, id uint) err
 		return fmt.Errorf("invalid endpoint id")
 	}
 	db := m.ctx.GetApp().GetDBManager().GetDefaultDB()
-	return db.Unscoped().Where("user_id = ? AND tenant_id = ?", userInfo.GetUserID(), userInfo.GetTenantID()).
-		Where(&models.Endpoint{Model: gorm.Model{ID: id}}).Delete(&models.Endpoint{}).Error
+	return db.Transaction(func(tx *gorm.DB) error {
+		var owned models.Endpoint
+		if err := tx.Scopes(ownedEndpointAssociation(userInfo)).First(&owned, id).Error; err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Scopes(ownedEndpointAssociation(userInfo)).Delete(&models.Endpoint{}, id).Error; err != nil {
+			return err
+		}
+		return invalidateEndpointExports(tx, userInfo, owned.EndpointEntity, nil)
+	})
 }
 
 func (q *endpointQuery) GetEndpointByID(userInfo models.UserInfo, id uint) (*models.Endpoint, error) {

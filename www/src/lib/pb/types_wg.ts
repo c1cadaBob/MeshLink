@@ -104,7 +104,7 @@ export interface WireGuardConfig {
     /**
      * @generated from protobuf field: string private_key = 6
      */
-    privateKey: string; // 接口的私钥
+    privateKey: string; // 仅下发到所属 Agent，面板查询与编辑不传输私钥
     /**
      * @generated from protobuf field: string local_address = 7
      */
@@ -162,7 +162,7 @@ export interface WireGuardConfig {
     /**
      * @generated from protobuf field: string public_key = 20
      */
-    publicKey: string; // external 且用户提交公钥模式时非空;其余场景公钥由 private_key 派生
+    publicKey: string; // 面板只读公钥，创建 external 时可提交自带公钥
     /**
      * @generated from protobuf field: uint32 access_point_wg_id = 21
      */
@@ -211,6 +211,10 @@ export interface WireGuardConfig {
      * @generated from protobuf field: common.GeoLocation location = 32
      */
     location?: GeoLocation;
+    /**
+     * @generated from protobuf field: bool panel_managed_key = 33
+     */
+    panelManagedKey: boolean; // 只读，面板持有密钥时可轮换，external 还支持扫码
 }
 /**
  * @generated from protobuf message wireguard.WireGuardRuntimeSummary
@@ -1004,7 +1008,8 @@ class WireGuardConfig$Type extends MessageType<WireGuardConfig> {
             { no: 29, name: "network_uuid", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 30, name: "access_point_uuid", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 31, name: "runtime_summary", kind: "message", T: () => WireGuardRuntimeSummary },
-            { no: 32, name: "location", kind: "message", T: () => GeoLocation }
+            { no: 32, name: "location", kind: "message", T: () => GeoLocation },
+            { no: 33, name: "panel_managed_key", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<WireGuardConfig>): WireGuardConfig {
@@ -1039,6 +1044,7 @@ class WireGuardConfig$Type extends MessageType<WireGuardConfig> {
         message.uuid = "";
         message.networkUuid = "";
         message.accessPointUuid = "";
+        message.panelManagedKey = false;
         if (value !== undefined)
             reflectionMergePartial<WireGuardConfig>(this, message, value);
         return message;
@@ -1143,6 +1149,9 @@ class WireGuardConfig$Type extends MessageType<WireGuardConfig> {
                     break;
                 case /* common.GeoLocation location */ 32:
                     message.location = GeoLocation.internalBinaryRead(reader, reader.uint32(), options, message.location);
+                    break;
+                case /* bool panel_managed_key */ 33:
+                    message.panelManagedKey = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -1272,6 +1281,9 @@ class WireGuardConfig$Type extends MessageType<WireGuardConfig> {
         /* common.GeoLocation location = 32; */
         if (message.location)
             GeoLocation.internalBinaryWrite(message.location, writer.tag(32, WireType.LengthDelimited).fork(), options).join();
+        /* bool panel_managed_key = 33; */
+        if (message.panelManagedKey !== false)
+            writer.tag(33, WireType.Varint).bool(message.panelManagedKey);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

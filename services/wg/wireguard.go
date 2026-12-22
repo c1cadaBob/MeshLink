@@ -224,7 +224,6 @@ func (w *wireGuard) cleanupPartialStartLocked() {
 
 // AddPeer implements WireGuard.
 func (w *wireGuard) AddPeer(peer *defs.WireGuardPeerConfig) error {
-	log := w.svcLogger.WithField("op", "AddPeer")
 
 	peerCfg, err := parseAndValidatePeerConfig(peer)
 	if err != nil {
@@ -239,7 +238,6 @@ func (w *wireGuard) AddPeer(peer *defs.WireGuardPeerConfig) error {
 
 	if err = w.applyPeersWithWSTargets(desiredPeers, func() error {
 		uapiBuilder := NewUAPIBuilder().AddPeerConfig(peerCfg)
-		log.Debugf("uapiBuilder: %s", uapiBuilder.Build())
 		return w.wgDevice.IpcSet(uapiBuilder.Build())
 	}); err != nil {
 		return errors.Join(errors.New("add peer IpcSet error"), err)
@@ -329,7 +327,6 @@ func (w *wireGuard) RemovePeer(peerNameOrPk string) error {
 
 	if err := w.applyPeersWithWSTargets(wrapWireGuardPeerConfigs(newPeers), func() error {
 		uapiBuilder := NewUAPIBuilder().RemovePeerByKey(removedPeer.GetParsedPublicKey())
-		log.Debugf("uapiBuilder: %s", uapiBuilder.Build())
 		return w.wgDevice.IpcSet(uapiBuilder.Build())
 	}); err != nil {
 		return errors.Join(errors.New("remove peer IpcSet error"), err)
@@ -356,7 +353,6 @@ func (w *wireGuard) RemovePeer(peerNameOrPk string) error {
 
 // UpdatePeer implements WireGuard.
 func (w *wireGuard) UpdatePeer(peer *defs.WireGuardPeerConfig) error {
-	log := w.svcLogger.WithField("op", "UpdatePeer")
 
 	peerCfg, err := parseAndValidatePeerConfig(peer)
 	if err != nil {
@@ -380,7 +376,6 @@ func (w *wireGuard) UpdatePeer(peer *defs.WireGuardPeerConfig) error {
 	if err := w.applyPeersWithWSTargets(wrapWireGuardPeerConfigs(newPeers), func() error {
 		uapiBuilder := NewUAPIBuilder()
 		appendPeerUpdate(uapiBuilder, oldPeer, peerCfg)
-		log.Debugf("uapiBuilder: %s", uapiBuilder.Build())
 		return w.wgDevice.IpcSet(uapiBuilder.Build())
 	}); err != nil {
 		return errors.Join(errors.New("update peer IpcSet error"), err)
@@ -483,7 +478,6 @@ func (w *wireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app.WireG
 		for _, p := range removePeers {
 			uapiBuilder.RemovePeerByKey(p.GetParsedPublicKey())
 		}
-		log.Debugf("uapiBuilder: %s", uapiBuilder.Build())
 		return w.wgDevice.IpcSet(uapiBuilder.Build())
 	}); err != nil {
 		return nil, errors.Join(errors.New("patch peers IpcSet error"), err)

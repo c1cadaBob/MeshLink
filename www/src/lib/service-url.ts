@@ -1,6 +1,6 @@
 import { parseAddress, formatAddress, validateAddress } from "./address"
 import type { AddressError, AddressValue, AddressSuggestion } from "./address"
-import type { FRPServerInfo } from "./pb/types_frp"
+import type { FRPServerInfo, FRPClientProxyInfo } from "./pb/types_frp"
 import type { ProxyFormPatch } from "./service-config"
 import { serviceProtocolPatch, serviceTargetScheme } from "./service-config"
 import { decodeConfigJson } from "./api/frp/config"
@@ -76,6 +76,24 @@ export function readServiceHTTPPort(
       : undefined)
   )
 }
+export function readServiceEndpoints(
+  proxy: FRPClientProxyInfo,
+  server?: FRPServerInfo
+) {
+  let config: Record<string, unknown> = { type: proxy.proxyType }
+  try {
+    config = decodeConfigJson(proxy.typedConfigJson) as Record<string, unknown>
+  } catch {
+    /* 原文没有投影时仍显示资源与未知地址。 */
+  }
+  return {
+    config,
+    draft: readServiceAddressDraft(config, server),
+    entry: readServiceEntry(server),
+    urls: readServiceURLs(config, server, proxy.publicUrl),
+  }
+}
+
 export function readServiceURLs(
   config: Record<string, unknown>,
   server?: FRPServerInfo,

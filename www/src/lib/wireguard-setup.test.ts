@@ -127,15 +127,19 @@ test("a configuration identity changes when exported credentials or access detai
   const original = WireGuardConfig.create({
     uuid: "phone",
     publicKey: "key",
-    privateKey: "secret",
+    panelManagedKey: true,
     localAddress: "10.1.0.2/32",
     accessPointUuid: "access",
     dnsServers: [],
   })
   const before = externalConfigIdentity(original)
+  assert.equal(
+    externalConfigIdentity({ ...original, privateKey: "ignored" }),
+    before
+  )
   for (const patch of [
     { publicKey: "other" },
-    { privateKey: "rotated" },
+    { panelManagedKey: false },
     { localAddress: "10.1.0.3/32" },
     { accessPointUuid: "new-access" },
     { dnsServers: ["10.1.0.1"] },

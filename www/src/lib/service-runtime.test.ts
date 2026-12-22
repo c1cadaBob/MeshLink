@@ -18,6 +18,28 @@ import { AgentDesiredState, AgentInfo } from "./pb/types_agent"
 import { GetFRPClientRuntimeResponse, FRPRuntimeFreshness } from "./pb/api_frp"
 import { encodeConfigJson } from "./api/frp/config"
 import { unknownStatus } from "./resource-status"
+import { readServiceEndpoints } from "./service-url"
+import { servicePresetDraft } from "./connection-presets"
+
+test("私有服务保留内网目标，旧公网地址和运行报告不能生成公开访问提示", () => {
+  const config = JSON.parse(servicePresetDraft("private").rawConfig).proxies[0]
+  assert.equal(config.type, "stcp")
+  assert.equal(config.remotePort, undefined)
+  for (const type of ["stcp", "xtcp", "sudp"]) {
+    const proxy = FRPClientProxyInfo.create({
+      proxyType: type,
+      publicUrl: "tcp://edge.example.com:9000",
+      typedConfigJson: encodeConfigJson({ ...config, type }),
+    })
+    const status = ProxyWorkingStatus.create({ remoteAddr: ":9000" })
+    assert.deepEqual(getServiceAccessPoints(proxy, undefined, status), [])
+    const expected = type === "sudp" ? "udp" : "tcp"
+    assert.equal(
+      readServiceEndpoints(proxy).urls.targetURL,
+      `${expected}://127.0.0.1:8080`
+    )
+  }
+})
 
 test("failed service apply shows the retained runtime without claiming the new target is running", () => {
   const client = FRPClientInfo.create({ version: 2n })

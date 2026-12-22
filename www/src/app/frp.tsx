@@ -133,6 +133,23 @@ export function FRPPage() {
             </button>
           ))}
         </div>
+        <p className="text-body color-muted">
+          {preset === "private" ? (
+            t("connectionGuide.privateHelp")
+          ) : (
+            <>
+              {t("setup.publicWarning")}{" "}
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 text-ui"
+                onClick={() => change("preset", "private")}
+              >
+                {t("setup.privateTitle")}
+              </Button>
+            </>
+          )}
+        </p>
       </section>
       <SetupSteps
         label={t("setup.prerequisites")}
@@ -165,7 +182,11 @@ export function FRPPage() {
           },
           {
             title: t("setup.fillService"),
-            description: t("setup.fillServiceHelp"),
+            description: t(
+              preset === "private"
+                ? "setup.privateHelp"
+                : "setup.fillServiceHelp"
+            ),
             action: (
               <Link className="text-link" to="/services">
                 {t("connectionGuide.manageServices")}

@@ -134,6 +134,7 @@ func ConfigureRouter(appInstance app.Application, router *gin.Engine) {
 		wgRouter.POST("/get", app.Wrapper(appInstance, wgHandler.WithResourceUUIDs(wgHandler.GetWireGuard)))
 		wgRouter.POST("/list", app.Wrapper(appInstance, wgHandler.WithResourceUUIDs(wgHandler.ListWireGuards)))
 		wgRouter.POST("/runtime/get", app.Wrapper(appInstance, wgHandler.WithResourceUUIDs(wgHandler.GetWireGuardRuntimeInfo)))
+		wgRouter.POST("/runtime/check", app.Wrapper(appInstance, wgHandler.WithResourceUUIDs(wgHandler.CheckExternalDevice)))
 		wgRouter.POST("/next_address", app.Wrapper(appInstance, wgHandler.WithResourceUUIDs(wgHandler.GetNextAddress)))
 		wgRouter.POST("/external_device_conf", app.Wrapper(appInstance, wgHandler.WithResourceUUIDs(wgHandler.GetExternalDeviceConf)))
 		wgRouter.POST("/rotate_key", app.Wrapper(appInstance, wgHandler.WithResourceUUIDs(wgHandler.RotateWireGuardKey)))

@@ -8,6 +8,9 @@ services:
       dockerfile: Dockerfile.standalone
       args:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+        BUILD_GIT_COMMIT: ${BUILD_GIT_COMMIT:-unknown}
+        BUILD_GIT_BRANCH: ${BUILD_GIT_BRANCH:-unknown}
+        BUILD_VERSION: ${BUILD_VERSION:-dev}
     init: true
     restart: unless-stopped
     env_file: .env.production

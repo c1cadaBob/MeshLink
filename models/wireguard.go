@@ -217,7 +217,26 @@ func (w *WireGuard) FromPB(pb *pb.WireGuardConfig) {
 	w.AdvertisedRoutesMasquerade = pb.GetAdvertisedRoutesMasquerade()
 }
 
+// ToPB 是面板使用的公开视图。公钥用于确认配置版本与匹配对端，不回传私钥。
 func (w *WireGuard) ToPB() *pb.WireGuardConfig {
+	out := w.toConfig()
+	if out != nil && w.PrivateKey != "" {
+		out.PublicKey, _ = w.DerivePublicKey()
+		out.PanelManagedKey = true
+	}
+	return out
+}
+
+// ToAgentPB 仅用于已鉴权的所属 Agent 下发，保留原有节点协议。
+func (w *WireGuard) ToAgentPB() *pb.WireGuardConfig {
+	out := w.toConfig()
+	if out != nil {
+		out.PrivateKey = w.PrivateKey
+	}
+	return out
+}
+
+func (w *WireGuard) toConfig() *pb.WireGuardConfig {
 	if w == nil || w.WireGuardEntity == nil {
 		return nil
 	}
@@ -228,7 +247,6 @@ func (w *WireGuard) ToPB() *pb.WireGuardConfig {
 		UserId:        uint32(w.UserId),
 		TenantId:      uint32(w.TenantId),
 		InterfaceName: w.Name,
-		PrivateKey:    w.PrivateKey,
 		DisplayName:   w.DisplayName,
 		LocalAddress:  w.LocalAddress,
 		ListenPort:    w.ListenPort,
