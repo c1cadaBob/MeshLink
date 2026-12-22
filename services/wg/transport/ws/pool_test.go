@@ -1044,11 +1044,17 @@ func TestReconnectBoundProductionWorkerCyclesOneSlot(t *testing.T) {
 	pool.ensureDialingLocked(4)
 	pool.mu.Unlock()
 
-	for i := 0; i < 1000; i++ {
+	const installations = 1000
+	for i := 0; i < installations; i++ {
 		lane := <-installed
 		peer := <-dialer.connectedPeers
 		if !lane.Healthy() {
 			t.Fatalf("iteration %d installed unhealthy lane", i)
+		}
+		// Keep the final peer open until the pool stops to avoid triggering another dial.
+		if i == installations-1 {
+			defer peer.Close()
+			break
 		}
 		if err := peer.Close(); err != nil {
 			t.Fatal(err)

@@ -35,6 +35,9 @@ func (i *frpClientInstanceImpl) runtimeInfoCopy() *pb.FRPClientRuntimeInfo {
 	if i.client == nil || i.currentConfig == nil {
 		return runtimeInfo
 	}
+	if svc, ok := i.client.(*frpClientService); ok && runtimeInfo.Running {
+		runtimeInfo.TunnelEndpoint, runtimeInfo.BackupTunnel, runtimeInfo.TunnelDialMs = svc.tunnels.observation()
+	}
 	for _, cfg := range i.currentConfig.Proxies {
 		base := cfg.GetBaseConfig()
 		info := &pb.ProxyWorkingStatus{Name: lo.ToPtr(base.Name), Type: lo.ToPtr(base.Type)}

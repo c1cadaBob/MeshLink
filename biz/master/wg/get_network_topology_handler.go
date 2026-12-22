@@ -1,8 +1,6 @@
 package wg
 
 import (
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -48,29 +46,16 @@ func GetNetworkTopology(ctx *app.Context, req *pb.GetNetworkTopologyRequest) (*p
 
 	policy := buildRoutingPolicy(ctx, peers)
 
-	if req.GetSpf() {
-		// SPF 模式：展示“真实下发的路由表”（即 PeerConfig.AllowedIps），确保与实际一致。
-		st, _, err := wg.PlanAllowedIPsWithState(ctx.GetApp().GetRouteStateCache(), networkID, peers, links, policy, time.Now())
-		if err != nil {
-			log.WithError(err).Errorf("failed to plan allowed ips")
-			return nil, err
-		}
-		adjs := peerConfigsToPBAdjs(st.PeerConfigs, st.Adjs)
-		annotateTopologyEdges(ctx, adjs, st, peers)
-
-		return &pb.GetNetworkTopologyResponse{
-			Status: &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "success"},
-			Adjs:   adjs,
-		}, nil
-	}
-
-	resp, err := wg.NewDijkstraAllowedIPsPlanner(policy).BuildGraph(peers, links)
+	// 候选与转发图使用同一轮入口选择，避免另行计算时又指向失效的首选入口。
+	state, _, err := wg.PlanAllowedIPsWithState(ctx.GetApp().GetRouteStateCache(), networkID, peers, links, policy, time.Now())
 	if err != nil {
-		log.WithError(err).Errorf("failed to build graph")
 		return nil, err
 	}
-	adjs := adjsToPB(resp)
-	annotateTopologyEdges(ctx, adjs, nil, peers)
+	adjs := adjsToPB(state.Adjs)
+	if req.GetSpf() {
+		adjs = peerConfigsToPBAdjs(state.PeerConfigs, state.Adjs)
+	}
+	annotateTopologyEdges(ctx, adjs, state, peers)
 
 	return &pb.GetNetworkTopologyResponse{
 		Status: &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "success"},
@@ -83,41 +68,29 @@ func annotateTopologyEdges(ctx *app.Context, adjs map[uint32]*pb.WireGuardLinks,
 	topoCache := ctx.GetApp().GetNetworkTopologyCache()
 	pkByWGID := peerPublicKeyByWGID(peers)
 
-	for ownerID, links := range adjs {
-		rates := topoCache.GetPeerRates(uint(ownerID))
-		runtimeByKey := map[string]*pb.WGPeerRuntimeInfo{}
-		if info, ok := topoCache.GetRuntimeInfo(uint(ownerID)); ok {
-			for _, peer := range info.GetPeers() {
-				key := peer.GetPublicKey()
-				if raw, err := hex.DecodeString(key); err == nil && len(raw) == 32 {
-					key = base64.StdEncoding.EncodeToString(raw)
-				}
-				runtimeByKey[key] = peer
-			}
+	now := time.Now()
+	agents := make(map[uint32]string, len(peers))
+	for _, m := range peers {
+		if m != nil && m.WireGuardEntity != nil {
+			agents[uint32(m.ID)] = m.AgentIDOrEmpty()
 		}
+	}
+	for ownerID, links := range adjs {
+		samples := wg.CurrentPeerSamples(topoCache, ctx.GetApp().GetControlConnections(), uint(ownerID), agents[ownerID], now)
 		for _, l := range links.GetLinks() {
 			key := wg.NormalizeEdgeKey(uint(ownerID), uint(l.GetToWireguardId()))
 			if st != nil {
 				_, l.InUse = st.UsedEdges[key]
 			}
-			l.ActiveTransport = ""
+			sample := samples[pkByWGID[uint(l.GetToWireguardId())]]
+			l.ReportedAtMs = sample.ReportedAtMs
+			l.RecentHandshake = sample.RecentHandshake
+			l.RateBps = sample.RateBps
+			l.ActiveTransport = sample.Transport
 			l.RuntimeEndpoint = nil
-
-			if pk := pkByWGID[uint(l.GetToWireguardId())]; pk != "" {
-				if r, ok := rates[pk]; ok {
-					l.RateBps = r.TxBps + r.RxBps
-				} else if raw, err := base64.StdEncoding.DecodeString(pk); err == nil {
-					if r, ok := rates[hex.EncodeToString(raw)]; ok {
-						l.RateBps = r.TxBps + r.RxBps
-					}
-				}
-				if peer := runtimeByKey[pk]; peer != nil {
-					endpoint := peer.GetEndpoint()
-					l.RuntimeEndpoint = &endpoint
-					l.ActiveTransport = peer.GetActiveTransport()
-				}
+			if sample.ReportedAtMs > 0 {
+				l.RuntimeEndpoint = &sample.Endpoint
 			}
-
 		}
 	}
 }

@@ -3,6 +3,7 @@ package wg
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/models"
@@ -17,7 +18,7 @@ type overviewWGLinkKey struct {
 }
 
 // GetOverviewWGLinks 从路由快照筛选可见的在用边，去重排序后附上 RTT。
-func GetOverviewWGLinks(routes app.RouteStateCache, topology app.NetworkTopologyCache, interfaces []models.WireGuard, visibleAgents map[string]bool) []*pb.OverviewWGLink {
+func GetOverviewWGLinks(routes app.RouteStateCache, topology app.NetworkTopologyCache, connections app.ControlConnections, now time.Time, interfaces []models.WireGuard, visibleAgents map[string]bool) []*pb.OverviewWGLink {
 	// 1. 按网络建立接口到可见托管节点的索引。
 	if routes == nil {
 		return nil
@@ -35,12 +36,15 @@ func GetOverviewWGLinks(routes app.RouteStateCache, topology app.NetworkTopology
 
 	// 2. 每网读取一次快照，同一无向节点对保留接口 ID 最小的一条边。
 	selected := make(map[overviewWGLinkKey]EdgeKey)
+	states := map[uint]*RouteState{}
+
 	for networkID, agents := range byNetwork {
 		snapshot, ok := routes.GetNetworkSnapshot(networkID)
 		if !ok {
 			continue
 		}
 		state := snapshot.(*RouteState)
+		states[networkID] = state
 		for edge := range state.UsedEdges {
 			from, to := agents[edge.From], agents[edge.To]
 			if from == "" || to == "" || from == to {
@@ -70,6 +74,22 @@ func GetOverviewWGLinks(routes app.RouteStateCache, topology app.NetworkTopology
 		)
 	})
 	links := make([]*pb.OverviewWGLink, 0, len(keys))
+	samples := map[uint]map[string]PeerSample{}
+	hasTraffic := func(state *RouteState, agents map[uint]string, local, remote uint) bool {
+		if connections == nil || connections.Get(agents[local]) == nil || connections.Get(agents[remote]) == nil {
+			return false
+		}
+		if _, ok := samples[local]; !ok {
+			samples[local] = CurrentPeerSamples(topology, connections, local, agents[local], now)
+		}
+		for _, peer := range state.PeerConfigs[local] {
+			if uint(peer.GetId()) == remote {
+				sample := samples[local][peer.GetPublicKey()]
+				return sample.RecentHandshake && sample.Endpoint != "" && sample.Transport != "" && sample.RateBps > 0
+			}
+		}
+		return false
+	}
 	for _, key := range keys {
 		link := &pb.OverviewWGLink{
 			NetworkId:   uint32(key.networkID),
@@ -79,6 +99,8 @@ func GetOverviewWGLinks(routes app.RouteStateCache, topology app.NetworkTopology
 		}
 		if topology != nil {
 			edge := selected[key]
+			agents, state := byNetwork[key.networkID], states[key.networkID]
+			link.SampledTraffic = hasTraffic(state, agents, edge.From, edge.To) || hasTraffic(state, agents, edge.To, edge.From)
 			if ms, ok := topology.GetLatencyMs(edge.From, edge.To); ok {
 				if isUnreachableLatency(ms) {
 					link.Unreachable = true

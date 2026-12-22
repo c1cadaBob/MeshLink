@@ -107,7 +107,7 @@ func getPlatformOverview(ctx *app.Context, user models.UserInfo, capturedAt time
 		response.Interfaces = append(response.Interfaces, item)
 	}
 	// 4. 从当前路由快照汇总账户可见链路。
-	response.WgLinks = wgservice.GetOverviewWGLinks(ctx.GetApp().GetRouteStateCache(), ctx.GetApp().GetNetworkTopologyCache(), resources.WireGuards, visible)
+	response.WgLinks = wgservice.GetOverviewWGLinks(ctx.GetApp().GetRouteStateCache(), ctx.GetApp().GetNetworkTopologyCache(), connections, capturedAt, resources.WireGuards, visible)
 	version := conf.GetVersion()
 	response.MasterVersion = version.GitVersion
 	response.MasterFrpVersion = &version.FRPVersion

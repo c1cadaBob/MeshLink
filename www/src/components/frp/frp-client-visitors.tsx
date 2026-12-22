@@ -21,6 +21,8 @@ import {
 } from "@/lib/pb/api_frp"
 import {
   newVisitorConfig,
+  automaticSTCPVisitor,
+  changeVisitorProtocol,
   visitorProtocols,
   type NewVisitorInitial,
 } from "@/lib/frp-visitor"
@@ -30,6 +32,7 @@ import { RequestError } from "@/components/base/request-error"
 import { ConfigurationChangeDialog } from "@/components/base/configuration-change-dialog"
 import { ConfigurationLayout } from "@/components/base/configuration-layout"
 import { ConfigurationFormatButton } from "@/components/base/configuration-format-button"
+import { XTCPFallbackField } from "./xtcp-fallback-field"
 import { FRPVisitorCreateAction, FRPVisitorList } from "./frp-visitor-list"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -297,7 +300,14 @@ function FRPClientVisitorEditor({
                     value={[String(config.type ?? "")]}
                     disabled={pending}
                     onValueChange={(types) => {
-                      if (types[0]) setField("type", types[0])
+                      if (types[0])
+                        changeText(
+                          JSON.stringify(
+                            changeVisitorProtocol(config, types[0]),
+                            null,
+                            2
+                          )
+                        )
                     }}
                   >
                     {visitorProtocols.map((type) => (
@@ -320,6 +330,23 @@ function FRPClientVisitorEditor({
                   {field("bindAddr")}
                   {field("bindPort", true)}
                 </div>
+                {config.type === "xtcp" && (
+                  <XTCPFallbackField
+                    visitor
+                    custom={
+                      !!config.fallbackTo &&
+                      config.fallbackTo !== automaticSTCPVisitor
+                    }
+                    checked={config.fallbackTo === automaticSTCPVisitor}
+                    disabled={pending}
+                    onChange={(enabled) => {
+                      const next = { ...config }
+                      if (enabled) next.fallbackTo = automaticSTCPVisitor
+                      else delete next.fallbackTo
+                      changeText(JSON.stringify(next, null, 2))
+                    }}
+                  />
+                )}
               </>
             )}
             <ConfigurationLayout

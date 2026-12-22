@@ -4,7 +4,10 @@ import {
   useInternalNode,
   type EdgeProps,
 } from "@xyflow/react"
-import { connectionLatencyTone } from "@/lib/wireguard-connections"
+import {
+  connectionLatencyTone,
+  connectionVisual,
+} from "@/lib/wireguard-connections"
 import type { GraphEdge } from "./member-node"
 export function ConnectionEdge(props: EdgeProps<GraphEdge>) {
   const source = useInternalNode(props.source),
@@ -40,18 +43,14 @@ export function ConnectionEdge(props: EdgeProps<GraphEdge>) {
     targetX: end.x,
     targetY: end.y,
   })
-  const latencies =
-    props.data?.pair.directions.flatMap((direction) =>
-      direction.observed ? [direction.observed.latencyMs] : []
-    ) ?? []
-  const latency = latencies.length ? Math.max(...latencies) : undefined
+  const visual = props.data && connectionVisual(props.data.pair)
   return (
     <BaseEdge
       id={props.id}
       path={path}
       interactionWidth={20}
       style={{
-        stroke: `var(--${connectionLatencyTone(latency)})`,
+        stroke: `var(--${connectionLatencyTone(visual?.latencyMs, visual?.unreachable)})`,
         strokeWidth: props.data?.path
           ? 3
           : props.data?.selected

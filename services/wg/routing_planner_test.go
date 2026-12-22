@@ -1255,6 +1255,22 @@ func TestPlanAllowedIPs_RejectsInvalidExplicitDialPairs(t *testing.T) {
 	}
 }
 
+func TestPlanAllowedIPs_RejectsEndpointOwnedByAnotherMember(t *testing.T) {
+	peer1 := dialPlannerPeer(t, 1, dialPlannerEndpoint(101, "one.example"))
+	peer2 := dialPlannerPeer(t, 2, dialPlannerEndpoint(102, "two.example"))
+	links := []*models.WireGuardLink{
+		dialPlannerLink(1, 2, pb.WireGuardLinkDialMode_WIRE_GUARD_LINK_DIAL_MODE_ACTIVE),
+		dialPlannerLink(2, 1, pb.WireGuardLinkDialMode_WIRE_GUARD_LINK_DIAL_MODE_PASSIVE),
+	}
+	foreignID := uint(99)
+	links[0].ToEndpoint = &models.Endpoint{EndpointEntity: &models.EndpointEntity{
+		Host: "198.51.100.99", Port: 51820, Type: "udp", WireGuardID: &foreignID,
+	}}
+	if _, _, err := PlanAllowedIPs([]*models.WireGuard{peer1, peer2}, links, DefaultRoutingPolicy(NewACL(), nil, nil)); err == nil {
+		t.Fatal("expected explicit endpoint owned by another member to be rejected")
+	}
+}
+
 func TestPlanAllowedIPs_RejectsUnpairedLinkRecord(t *testing.T) {
 	peers := []*models.WireGuard{
 		dialPlannerPeer(t, 1, dialPlannerEndpoint(101, "one.example")),

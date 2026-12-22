@@ -89,3 +89,11 @@ func TestPickPeerEndpoint(t *testing.T) {
 		t.Fatalf("want nil endpoint when capability sets disjoint, got %+v", got)
 	}
 }
+
+func TestEndpointTransportName_NormalizesURIWhitespaceAndCase(t *testing.T) {
+	for _, raw := range []string{" WS://[2001:db8::1]:443/mesh ", "WSS://example.test/mesh"} {
+		if got := EndpointTransportNameFromFields("", raw); got != defs.TransportWS {
+			t.Fatalf("EndpointTransportNameFromFields(%q) = %q, want ws", raw, got)
+		}
+	}
+}

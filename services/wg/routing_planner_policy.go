@@ -11,6 +11,7 @@ import (
 // RoutingPolicy 决定边权重的计算方式。
 // cost = LatencyTerm + InverseBandwidthTerm + HopWeight + HandshakePenalty
 type RoutingPolicy struct {
+	planTime               time.Time // 同一轮重算的握手年龄与入口冷却使用同一时刻。
 	LatencyWeight          float64
 	InverseBandwidthWeight float64
 	HopWeight              float64

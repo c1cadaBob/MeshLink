@@ -365,6 +365,9 @@ type Endpoint struct {
 }
 
 type EndpointEntity struct {
+	DiscoverySource string `gorm:"-" json:"-"`
+	DiscoveredAtMs  int64  `gorm:"-" json:"-"`
+
 	UUID string `gorm:"type:varchar(36);uniqueIndex"`
 	Host string `gorm:"uniqueIndex:idx_agent_id_host_port_type"`
 	Port uint32 `gorm:"uniqueIndex:idx_agent_id_host_port_type"`
@@ -405,14 +408,16 @@ func (e *Endpoint) ToPB() *pb.Endpoint {
 	}
 
 	out := &pb.Endpoint{
-		Id:          uint32(e.ID),
-		Uuid:        e.UUID,
-		Host:        e.Host,
-		Port:        e.Port,
-		AgentId:     e.AgentID,
-		WireguardId: uint32(e.WireGuardIDOrZero()),
-		Uri:         e.Uri,
-		Type:        e.Type,
+		DiscoverySource: e.DiscoverySource,
+		DiscoveredAtMs:  e.DiscoveredAtMs,
+		Id:              uint32(e.ID),
+		Uuid:            e.UUID,
+		Host:            e.Host,
+		Port:            e.Port,
+		AgentId:         e.AgentID,
+		WireguardId:     uint32(e.WireGuardIDOrZero()),
+		Uri:             e.Uri,
+		Type:            e.Type,
 	}
 	if e.WireGuard != nil && e.WireGuard.WireGuardEntity != nil {
 		out.WireguardDisplayName = e.WireGuard.DisplayName

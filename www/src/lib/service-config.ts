@@ -66,10 +66,29 @@ export type ProxyFormPatch = {
   secretKey?: string | null
   allowUsers?: string[] | null
   multiplexer?: string | null
-  metadatas?: Record<string, unknown>
+  metadatas?: Record<string, unknown> | null
   transport?: Record<string, unknown>
   plugin?: Record<string, unknown> | null
 }
+const xtcpFallbackKey = "meshlink.xtcpFallback"
+
+export function xtcpFallbackEnabled(fields: Record<string, unknown>) {
+  const metadata = fields.metadatas as Record<string, unknown> | undefined
+  return fields.type === "xtcp" && metadata?.[xtcpFallbackKey] === "stcp"
+}
+
+export function xtcpFallbackPatch(
+  fields: Record<string, unknown>,
+  enabled: boolean
+): ProxyFormPatch {
+  const metadata = {
+    ...(fields.metadatas as Record<string, unknown> | undefined),
+  }
+  if (enabled) metadata[xtcpFallbackKey] = "stcp"
+  else delete metadata[xtcpFallbackKey]
+  return { metadatas: Object.keys(metadata).length ? metadata : null }
+}
+
 type PlacementFields = Pick<ServiceDraft, "agentId" | "serverId" | "connectUrl">
 function isSamePlacement(a: PlacementFields, b: PlacementFields) {
   return (

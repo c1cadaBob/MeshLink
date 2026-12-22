@@ -11,10 +11,20 @@ type EdgeRef struct {
 	To   uint32 `json:"to"`
 }
 
+// EndpointSwitch only persists the transport and candidate ordinal, never a URL.
+type EndpointSwitch struct {
+	EdgeRef
+	Previous       string `json:"previous"`
+	Next           string `json:"next"`
+	Candidate      int    `json:"candidate"`
+	FailureSeconds int64  `json:"failureSeconds"`
+}
+
 // RouteChangeSummary 记录一次路由翻动新增/移除的边集合。
 type RouteChangeSummary struct {
-	Added   []EdgeRef `json:"added"`
-	Removed []EdgeRef `json:"removed"`
+	Switches []EndpointSwitch `json:"switches,omitempty"`
+	Added    []EdgeRef        `json:"added"`
+	Removed  []EdgeRef        `json:"removed"`
 }
 
 // WGRouteEvent 路由翻动事件（spec §6.2）：低频、排障价值高，落库不落内存。

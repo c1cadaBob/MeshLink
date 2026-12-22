@@ -158,10 +158,14 @@ func normalizeEndpoint(ep *pb.Endpoint) string {
 	}
 
 	if ep.GetUri() != "" {
-		return normalizeEndpointURI(ep.GetUri())
+		return normalizeEndpointURI(strings.TrimSpace(ep.GetUri()))
 	}
 
-	addr, err := net.ResolveUDPAddr("udp", fmt.Sprintf("%s:%d", ep.GetHost(), ep.GetPort()))
+	target := endpointHostPort(ep.GetHost(), ep.GetPort())
+	if target == "" {
+		return ""
+	}
+	addr, err := net.ResolveUDPAddr("udp", target)
 	if err != nil {
 		return ""
 	}

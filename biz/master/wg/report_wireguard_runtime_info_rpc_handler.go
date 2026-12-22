@@ -2,6 +2,7 @@ package wg
 
 import (
 	"errors"
+	"time"
 
 	"github.com/VaalaCat/frp-panel/biz/master/agent"
 	"github.com/VaalaCat/frp-panel/defs"
@@ -38,7 +39,14 @@ func ReportWireGuardRuntimeInfo(ctx *app.Context, req *pb.ReportWireGuardRuntime
 	}
 	redactRuntimeSecrets(req.GetRuntimeInfo())
 	networkTopologyCache := ctx.GetApp().GetNetworkTopologyCache()
-	networkTopologyCache.SetRuntimeInfo(uint(wgIfce.ID), req.GetRuntimeInfo())
+	info := req.GetRuntimeInfo()
+	info.DiscoveredEndpoints = validatedCandidates(wgIfce, info, discoveryRanges(), time.Now())
+	old, _ := networkTopologyCache.GetRuntimeInfo(wgIfce.ID)
+	networkTopologyCache.SetRuntimeInfo(wgIfce.ID, info)
+	// A mapping change wakes both ends of the ACL-approved preconnection.
+	if !sameCandidates(old.GetDiscoveredEndpoints(), info.GetDiscoveredEndpoints()) {
+		DefaultNotifier.Notify(ctx, wgIfce.NetworkID)
+	}
 
 	return &pb.ReportWireGuardRuntimeInfoResp{
 		Status: &pb.Status{

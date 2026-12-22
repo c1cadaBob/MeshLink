@@ -43,19 +43,28 @@ export function RouteEvents({ networkId }: { networkId: string }) {
               cell: (event) => {
                 try {
                   const summary = JSON.parse(event.changeSummaryJson ?? "")
-                  return ["added", "removed"].map((kind) => (
+                  return ["added", "removed", "switches"].map((kind) => (
                     <div key={kind} className="flex flex-col gap-1">
                       {Array.isArray(summary[kind]) &&
                         summary[kind].map(
                           (
-                            edge: { from: number; to: number },
+                            edge: {
+                              from: number
+                              to: number
+                              previous?: string
+                              next?: string
+                              candidate?: number
+                              failureSeconds?: number
+                            },
                             index: number
                           ) => (
                             <span key={index}>
                               {t(
-                                kind === "added"
-                                  ? "wg.eventAdded"
-                                  : "wg.eventRemoved"
+                                kind === "switches"
+                                  ? "wg.endpointSwitch"
+                                  : kind === "added"
+                                    ? "wg.eventAdded"
+                                    : "wg.eventRemoved"
                               )}{" "}
                               ·{" "}
                               {query.data?.wireguardDisplayNames[edge.from] ||
@@ -63,6 +72,16 @@ export function RouteEvents({ networkId }: { networkId: string }) {
                               →{" "}
                               {query.data?.wireguardDisplayNames[edge.to] ||
                                 edge.to}
+                              {kind === "switches" && (
+                                <span className="block text-ui color-muted">
+                                  {t("wg.endpointSwitchReason", {
+                                    previous: edge.previous,
+                                    next: edge.next,
+                                    candidate: edge.candidate,
+                                    seconds: edge.failureSeconds,
+                                  })}
+                                </span>
+                              )}
                             </span>
                           )
                         )}

@@ -20,6 +20,8 @@ import {
   serviceProtocols,
   serviceTargetScheme,
   serviceUpdateRequest,
+  xtcpFallbackEnabled,
+  xtcpFallbackPatch,
 } from "./service-config"
 import type { ServiceProtocol } from "./service-config"
 import { workerServiceName } from "./worker-config"
@@ -999,4 +1001,34 @@ test("a worker service's default name follows the selected protocol until the na
     ),
     "web"
   )
+})
+
+test("XTCP 中继开关只改自己的标记，换协议时保留服务密钥和其他元数据", () => {
+  let draft = readServiceFormDraft(
+    JSON.stringify({
+      ...JSON.parse(privateSource),
+      metadatas: { team: "example" },
+    })
+  )
+  draft = changeServiceFormProtocol(draft, "xtcp", server)
+  let view = evaluateServiceFormDraft(draft, server)
+  assert.equal(xtcpFallbackEnabled(view.fields), false)
+  draft = changeServiceFormDraft(
+    draft,
+    "other",
+    xtcpFallbackPatch(view.fields, true),
+    server
+  )
+  view = evaluateServiceFormDraft(draft, server)
+  assert.equal(xtcpFallbackEnabled(view.fields), true)
+  assert.deepEqual(view.patch?.metadatas, {
+    team: "example",
+    "meshlink.xtcpFallback": "stcp",
+  })
+  draft = changeServiceFormProtocol(draft, "stcp", server)
+  view = evaluateServiceFormDraft(draft, server)
+  assert.equal(xtcpFallbackEnabled(view.fields), false)
+  assert.deepEqual(view.fields.metadatas, { team: "example" })
+  assert.equal(view.fields.secretKey, "k")
+  assert.deepEqual(view.patch, {})
 })

@@ -118,6 +118,20 @@ export function connectorProxiesPath(
   return `${clientDetailPath}?${params}`
 }
 
+export const automaticSTCPVisitor = "@meshlink/stcp"
+
+export function changeVisitorProtocol(
+  config: Record<string, unknown>,
+  type: string
+) {
+  const next: Record<string, unknown> = { ...config, type }
+  if (type !== "xtcp" && next.fallbackTo === automaticSTCPVisitor) {
+    delete next.fallbackTo
+    delete next.fallbackTimeoutMs
+  }
+  return next
+}
+
 export const visitorProtocols = ["stcp", "xtcp", "sudp"] as const
 
 // 新增访问者的初值：从服务详情点「添加访问者」进来时，带上服务的协议和名称

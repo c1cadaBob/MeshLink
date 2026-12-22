@@ -8,7 +8,11 @@ import type { GeoMapEdge, GeoMapNode } from "@/lib/geo/geo-layout"
 import { GetNetworkTopologyResponse } from "@/lib/pb/api_wg"
 import type { AgentInfo } from "@/lib/pb/types_agent"
 import type { WireGuardConfig } from "@/lib/pb/types_wg"
-import { memberName, type ConnectionPair } from "@/lib/wireguard-connections"
+import {
+  connectionVisual,
+  memberName,
+  type ConnectionPair,
+} from "@/lib/wireguard-connections"
 import { traceRoute } from "@/lib/wireguard-routes"
 import {
   getInterfaceRuntimeStatus,
@@ -91,35 +95,31 @@ export function NetworkGeoTopology({
       }
     })
   }, [members, agents])
-  const edges = useMemo(
-    () =>
-      pairs
-        .filter(
-          ({ used, directions }) =>
-            used || directions.some(({ observed }) => observed)
+  const edges = useMemo(() => {
+    const online = new Set(
+      nodes.filter((node) => node.status === "online").map((node) => node.id)
+    )
+    return pairs
+      .filter(
+        ({ used, directions }) =>
+          used ||
+          directions.some(({ candidate, planned }) => candidate || planned)
+      )
+      .map((pair): GeoMapEdge => {
+        const visual = connectionVisual(pair)
+        const [source, target] = pair.directions.map(({ localId }) =>
+          String(localId)
         )
-        .map(({ id, directions, used }): GeoMapEdge => ({
-          id,
-          source: String(directions[0].localId),
-          target: String(directions[1].localId),
-          candidate: !used,
-          animated:
-            used &&
-            directions.some(
-              ({ observed }) =>
-                observed &&
-                observed.latencyMs > 0 &&
-                observed.latencyMs !== 4294967295
-            ),
-          latencyMs: Math.max(
-            ...directions.map(
-              ({ observed, planned }) =>
-                observed?.latencyMs || planned?.latencyMs || 0
-            )
-          ),
-        })),
-    [pairs]
-  )
+        return {
+          id: pair.id,
+          source,
+          target,
+          candidate: !pair.used,
+          ...visual,
+          animated: visual.animated && online.has(source) && online.has(target),
+        }
+      })
+  }, [pairs, nodes])
 
   const selectedEdge = edges.find(
     (edge) => edge.id === selectedPairKey && (!edge.candidate || showCandidates)
@@ -210,6 +210,7 @@ export function NetworkGeoTopology({
                 >
                   <RoutePath
                     path={selection.path}
+                    pairs={pairs}
                     members={members}
                     onSelect={(id) => selectSource(String(id))}
                   />

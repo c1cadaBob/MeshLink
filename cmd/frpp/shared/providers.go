@@ -276,7 +276,7 @@ func registerRouteEventPersistence(ctx *app.Context, appInstance app.Application
 		if !ok {
 			return
 		}
-		sum := models.RouteChangeSummary{}
+		sum := models.RouteChangeSummary{Switches: change.Switches}
 		for _, e := range change.AddedEdges {
 			sum.Added = append(sum.Added, models.EdgeRef{From: uint32(e.From), To: uint32(e.To)})
 		}

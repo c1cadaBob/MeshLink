@@ -111,19 +111,25 @@ func DiagnoseNetwork(ctx *app.Context, req *pb.DiagnoseNetworkRequest) (*pb.Diag
 	}
 	policy := buildRoutingPolicy(ctx, peers)
 
-	// 预期路径：复用 PlanAllowedIPsWithState 的冷却复用/重算入口——与 GetNetworkTopology 的 SPF
-	// 展示模式同一套代码路径（get_network_typology.go），不重复发明一套"读缓存、未命中则现算"的
-	// 逻辑（RouteStateCache 只暴露 WithLock，没有单独的 Get）。
-	//
-	// F1（Task 17 二期审查）：复用 GetNetworkTopology 同款入口；冷却期外可能触发 plan 重算与配置
-	// 推送（EmitChange → WGRouteEvent 落库 + DefaultNotifier 推送），非纯读操作——这与
-	// GetNetworkTopology(spf=true) 现状一致，"诊断顺带触发自愈收敛"可论证有益，故此处按现状保留，
-	// 不改行为，只在此披露副作用。
-	state, _, err := wgsvc.PlanAllowedIPsWithState(ctx.GetApp().GetRouteStateCache(), networkID, peers, links, policy, time.Now())
-	if err != nil {
+	// 与拓扑公用同一轮选路。仅当展示公钥解析失败时，可读上次仍匹配的路径。
+	cache := ctx.GetApp().GetRouteStateCache()
+	now := time.Now()
+	state, _, err := wgsvc.PlanAllowedIPsWithState(cache, networkID, peers, links, policy, now)
+	var edges map[uint][]wgsvc.Edge
+	if err == nil {
+		edges = state.FinalEdges
+	} else if labelErr != nil {
+		snapshot, _ := cache.GetNetworkSnapshot(networkID)
+		previous, _ := snapshot.(*wgsvc.RouteState)
+		var matched bool
+		edges, matched = previous.CachedDiagnosticEdges(peers, links, policy, now)
+		if !matched {
+			return nil, err
+		}
+	} else {
 		return nil, err
 	}
-	path := wgsvc.ExpectedPath(state.FinalEdges, idToPeer, policy, src.ID, dst.ID)
+	path := wgsvc.ExpectedPath(edges, idToPeer, policy, src.ID, dst.ID)
 
 	resp := &pb.DiagnoseNetworkResponse{
 		Status:                &pb.Status{Code: pb.RespCode_RESP_CODE_SUCCESS, Message: "success"},

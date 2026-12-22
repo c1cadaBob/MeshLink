@@ -18,7 +18,8 @@ import "@xyflow/react/dist/style.css"
 import type { WireGuardConfig } from "@/lib/pb/types_wg"
 import { GetNetworkTopologyResponse } from "@/lib/pb/api_wg"
 import type { ConnectionPair } from "@/lib/wireguard-connections"
-import { memberName } from "@/lib/wireguard-connections"
+import { memberName, connectionPathState } from "@/lib/wireguard-connections"
+import { traceRoute } from "@/lib/wireguard-routes"
 import { updateOverflowTitle } from "@/lib/utils"
 import {
   forceLayout,
@@ -87,7 +88,16 @@ function Topology({
   const [expanded, setExpanded] = useState(new Set<number>())
   const [history, setHistory] = useState<Set<number>[]>([])
   const [collapsed, setCollapsed] = useState(new Set<string>())
-  const [path, setPath] = useState<SelectedRoute>()
+  const [selection, setPath] = useState<SelectedRoute>()
+  // 保留用户选中的起点和目的网段，刷新时按最新路由重新追踪。
+  const path = useMemo(() => {
+    const source = selection?.trace.interfaceIds[0]
+    if (!source || !selection || !planned) return
+    return {
+      cidr: selection.cidr,
+      trace: traceRoute(source, selection.cidr, members, planned),
+    }
+  }, [selection, members, planned])
   const [fullscreen, setFullscreen] = useState(false)
   const [creating, setCreating] = useState(false)
   const canvas = useRef<HTMLDivElement>(null)
@@ -562,7 +572,7 @@ function Topology({
                                 onMouseEnter={updateOverflowTitle}
                                 onFocus={updateOverflowTitle}
                               >
-                                {direction.observed?.runtimeEndpoint ?? "—"}
+                                {direction.observed?.runtimeEndpoint || "—"}
                               </span>
                               <span className="shrink-0">
                                 ·{" "}
@@ -571,8 +581,8 @@ function Topology({
                               </span>
                             </span>
                           </span>
-                          <span className="shrink-0 text-ui color-muted">
-                            {t(pair.used ? "wg.inUse" : "wg.unused")}
+                          <span className="max-w-1/2 text-ui wrap-anywhere whitespace-normal color-muted">
+                            {t(connectionPathState(direction))}
                           </span>
                         </Button>
                       )
@@ -599,6 +609,7 @@ function Topology({
               >
                 <RoutePath
                   path={path}
+                  pairs={pairs}
                   members={members}
                   onSelect={(id) => select(String(id))}
                 />

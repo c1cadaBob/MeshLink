@@ -215,3 +215,28 @@ export function getFRPRuntimeStatus(
     failures: [],
   }
 }
+
+/** Only a current connector report may identify the dialled gateway. */
+export function tunnelObservation(
+  response: FRPRuntimeResponse | undefined,
+  display: FRPRuntimeDisplay
+) {
+  const runtime = response?.runtime
+  if (
+    display.freshness !== "fresh" ||
+    display.sync !== "applied" ||
+    display.desiredStopped ||
+    !display.running ||
+    !runtime ||
+    !("tunnelEndpoint" in runtime) ||
+    !runtime.tunnelEndpoint
+  )
+    return
+  return {
+    label: runtime.backupTunnel
+      ? ("connector.backupTunnel" as const)
+      : ("connector.primaryTunnel" as const),
+    address: runtime.tunnelEndpoint,
+    dialMs: runtime.tunnelDialMs,
+  }
+}

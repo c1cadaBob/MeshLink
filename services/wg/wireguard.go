@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
@@ -143,6 +144,7 @@ func (w *wireGuard) Start() error {
 	started = true
 
 	go w.pingProber.run(w.ctx.Done(), ReportInterval)
+	go w.discoveryBind.Run(w.ctx)
 
 	return nil
 }
@@ -502,7 +504,7 @@ func (w *wireGuard) PatchPeers(newPeers []*defs.WireGuardPeerConfig) (*app.WireG
 	return resp, nil
 }
 
-// appendPeerUpdate 在主动转被动或切换传输时重建 peer，清除旧端点与握手会话。
+// appendPeerUpdate 在主动转被动、切换传输或改用新发现的地址时重建 peer，清除旧端点与握手会话。
 // wireguard-go 在更新中省略 endpoint 会保留旧值；残留的主动 UDP 发包会让对端漫游回 UDP。
 // 已经被动的 peer 仅更新路由时保留运行时学到的端点。
 func appendPeerUpdate(builder *UAPIBuilder, oldPeer, newPeer *defs.WireGuardPeerConfig) {
@@ -513,7 +515,9 @@ func appendPeerUpdate(builder *UAPIBuilder, oldPeer, newPeer *defs.WireGuardPeer
 	newEndpoint := newPeer.GetEndpoint()
 	oldUsesWS := oldEndpoint != nil && transportNameOf(oldEndpoint.GetType(), oldEndpoint.GetUri()) == defs.TransportWS
 	newUsesWS := newEndpoint != nil && transportNameOf(newEndpoint.GetType(), newEndpoint.GetUri()) == defs.TransportWS
-	if oldPeer != nil && ((oldEndpoint != nil && newEndpoint == nil) || oldUsesWS != newUsesWS) {
+	// 更新 UDP 地址本身不会清除上次握手。仅刷新发现时间时保留现有会话。
+	newMapping := newEndpoint.GetDiscoverySource() != "" && endpointTarget(oldEndpoint) != endpointTarget(newEndpoint)
+	if oldPeer != nil && ((oldEndpoint != nil && newEndpoint == nil) || oldUsesWS != newUsesWS || newMapping) {
 		builder.RemovePeerByKey(oldPeer.GetParsedPublicKey())
 		builder.AddPeerConfig(newPeer)
 		return
@@ -535,6 +539,7 @@ func (w *wireGuard) GetWGRuntimeInfo() (*pb.WGDeviceRuntimeInfo, error) {
 	// 会调用到这里，不 guard 会 nil-deref panic，拖垮整个上报周期。
 	w.RLock()
 	dev := w.wgDevice
+	discoveryBind := w.discoveryBind
 	w.RUnlock()
 	if dev == nil {
 		return nil, errors.New("wireguard device not initialized, cannot get runtime info")
@@ -574,6 +579,7 @@ func (w *wireGuard) GetWGRuntimeInfo() (*pb.WGDeviceRuntimeInfo, error) {
 		mbStats = w.multiBind.StatsByTransport()
 	}
 	fillTransportRuntimeInfo(runtimeInfo, mbStats, wsStats, w.relayCap)
+	runtimeInfo.DiscoveredEndpoints = discoveryBind.Candidates(runtimeInfo.GetListenPort(), time.Now())
 
 	return runtimeInfo, nil
 }

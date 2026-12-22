@@ -8,24 +8,11 @@ import (
 )
 
 func TestGenerateKeys(t *testing.T) {
-	tests := []struct {
-		name string // description of this test case
-		want wg.WGKeys
-	}{
-		{"test", wg.WGKeys{
-			PrivateKeyBase64: "test",
-			PublicKeyBase64:  "test",
-			PrivateKey:       wgtypes.Key{},
-			PublicKey:        wgtypes.Key{},
-		}},
+	keys := wg.GenerateKeys()
+	if keys.PrivateKey == (wgtypes.Key{}) || keys.PublicKey != keys.PrivateKey.PublicKey() {
+		t.Fatal("inconsistent WireGuard key pair")
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := wg.GenerateKeys()
-			// TODO: update the condition below to compare got with tt.want.
-			if true {
-				t.Logf("GenerateKeys() = %v, want %v", got, tt.want)
-			}
-		})
+	if keys.PrivateKeyBase64 != keys.PrivateKey.String() || keys.PublicKeyBase64 != keys.PublicKey.String() {
+		t.Fatal("incorrect WireGuard key encoding")
 	}
 }

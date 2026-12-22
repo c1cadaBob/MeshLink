@@ -58,6 +58,9 @@ func routeEventWireGuardIDs(events []*models.WGRouteEvent) map[uint32]bool {
 			continue
 		}
 		summary := event.ChangeSummary.Data()
+		for _, change := range summary.Switches {
+			addRouteEventEdgeIDs(ids, change.EdgeRef)
+		}
 		for _, edge := range summary.Added {
 			addRouteEventEdgeIDs(ids, edge)
 		}

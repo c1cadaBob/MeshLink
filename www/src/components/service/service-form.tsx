@@ -9,6 +9,8 @@ import {
   servicePrivateProtocols,
   servicePublicProtocols,
   serviceTargetScheme,
+  xtcpFallbackEnabled,
+  xtcpFallbackPatch,
 } from "@/lib/service-config"
 import { listenerFieldLabels } from "@/lib/service-form-draft"
 import type {
@@ -18,6 +20,7 @@ import type {
 import { serviceAddressSuggestions } from "@/lib/service-url"
 import { servicePluginTypes } from "@/lib/service-plugin"
 import { ServicePluginFields } from "./service-plugin-fields"
+import { XTCPFallbackField } from "@/components/frp/xtcp-fallback-field"
 import { AddressInput } from "@/components/base/address-input"
 import { ConfigurationLayout } from "@/components/base/configuration-layout"
 import { FormInput } from "@/components/base/form-input"
@@ -214,6 +217,13 @@ export function ServiceForm({
               disabled={disabled}
               // 清空写 ""，不写 null：null 表示换协议清掉了该字段，换回来会恢复已保存的密钥。
               onChange={(secretKey) => change({ secretKey })}
+            />
+          )}
+          {!advanced && view.protocol === "xtcp" && (
+            <XTCPFallbackField
+              checked={xtcpFallbackEnabled(fields)}
+              disabled={disabled}
+              onChange={(enabled) => change(xtcpFallbackPatch(fields, enabled))}
             />
           )}
         </ConfigurationLayout>

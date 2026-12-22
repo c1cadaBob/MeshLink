@@ -8,6 +8,8 @@ import {
   FRPConfigMode,
 } from "./pb/types_frp"
 import {
+  automaticSTCPVisitor,
+  changeVisitorProtocol,
   connectorProxiesPath,
   filterFRPVisitorRows,
   newVisitorConfig,
@@ -270,4 +272,17 @@ test("adding a visitor from a service starts from the service's protocol and nam
     "stcp"
   )
   assert.equal(newVisitorConfig().serverName, "")
+})
+
+test("访客协议切换清除自动回退标记，保留原始草稿和自定义目标", () => {
+  const visitor = {
+    ...newVisitorConfig({ visitorType: "xtcp" }),
+    fallbackTo: automaticSTCPVisitor,
+    fallbackTimeoutMs: 700,
+  }
+  const changed = changeVisitorProtocol(visitor, "stcp")
+  assert.deepEqual(changed, newVisitorConfig({ visitorType: "stcp" }))
+  assert.equal(visitor.fallbackTo, "@meshlink/stcp")
+  const custom = { ...visitor, fallbackTo: "local-manual" }
+  assert.deepEqual(changeVisitorProtocol(custom, "xtcp"), custom)
 })

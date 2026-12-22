@@ -193,9 +193,9 @@ function NetworkDetailContent({
               <TabsContent value="geographic" keepMounted>
                 <NetworkGeoTopology
                   members={data.displayMembers}
-                  agents={data.agents.data}
+                  agents={data.agents.isError ? undefined : data.agents.data}
                   pairs={data.pairs}
-                  planned={data.planned.data}
+                  planned={data.plan}
                 />
               </TabsContent>
               <TabsContent value="logical">
@@ -203,7 +203,7 @@ function NetworkDetailContent({
                   networkId={id}
                   members={data.displayMembers}
                   pairs={data.pairs}
-                  planned={data.planned.data}
+                  planned={data.plan}
                 />
               </TabsContent>
             </Tabs>

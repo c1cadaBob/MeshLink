@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { PlusIcon, RefreshCwIcon } from "lucide-react"
 import { $session } from "@/lib/api/session"
 import { frpClientDetailOptions } from "@/lib/query/frp-client"
+import { tunnelObservation } from "@/lib/frp-runtime"
 import { useFRPRuntime } from "@/lib/query/frp-runtime"
 import { frpServerDetailOptions } from "@/lib/query/frp-server"
 import { detailRefetchInterval } from "@/lib/query/client"
@@ -126,6 +127,7 @@ function FRPClientDetailView({
     enabled: visible && !!client.frpServerId,
   })
   const runtime = useFRPRuntime(client, visible && !error)
+  const tunnel = tunnelObservation(runtime.response, runtime.display)
   function refreshDetails() {
     void refreshResourceQueries(queryClient)
   }
@@ -207,6 +209,14 @@ function FRPClientDetailView({
                   t("connector.externalRuntimeHint")
                 )}
               </InformationField>
+              {tunnel && (
+                <InformationField label={t(tunnel.label)}>
+                  <span className="wrap-anywhere">{tunnel.address}</span>
+                  <p className="text-ui color-muted">
+                    {t("connector.tunnelDialTime", { ms: tunnel.dialMs })}
+                  </p>
+                </InformationField>
+              )}
               {client.agentId && (
                 <InformationField label={t("agent.columns.desiredState")}>
                   {t(desiredStateKey(client.desiredState))}

@@ -678,6 +678,9 @@ type FRPClientRuntimeInfo struct {
 	RunError         string                 `protobuf:"bytes,7,opt,name=run_error,json=runError,proto3" json:"run_error,omitempty"`
 	Proxies          []*ProxyWorkingStatus  `protobuf:"bytes,8,rep,name=proxies,proto3" json:"proxies,omitempty"`
 	DesiredState     FRPDesiredState        `protobuf:"varint,9,opt,name=desired_state,json=desiredState,proto3,enum=types_frp.FRPDesiredState" json:"desired_state,omitempty"`
+	TunnelEndpoint   *string                `protobuf:"bytes,10,opt,name=tunnel_endpoint,json=tunnelEndpoint,proto3,oneof" json:"tunnel_endpoint,omitempty"` // 多入口模式当前控制传输，仅代表拨号
+	BackupTunnel     bool                   `protobuf:"varint,11,opt,name=backup_tunnel,json=backupTunnel,proto3" json:"backup_tunnel,omitempty"`
+	TunnelDialMs     uint32                 `protobuf:"varint,12,opt,name=tunnel_dial_ms,json=tunnelDialMs,proto3" json:"tunnel_dial_ms,omitempty"` // 本轮所有尝试的拨号时间
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -773,6 +776,27 @@ func (x *FRPClientRuntimeInfo) GetDesiredState() FRPDesiredState {
 		return x.DesiredState
 	}
 	return FRPDesiredState_FRP_DESIRED_STATE_UNSPECIFIED
+}
+
+func (x *FRPClientRuntimeInfo) GetTunnelEndpoint() string {
+	if x != nil && x.TunnelEndpoint != nil {
+		return *x.TunnelEndpoint
+	}
+	return ""
+}
+
+func (x *FRPClientRuntimeInfo) GetBackupTunnel() bool {
+	if x != nil {
+		return x.BackupTunnel
+	}
+	return false
+}
+
+func (x *FRPClientRuntimeInfo) GetTunnelDialMs() uint32 {
+	if x != nil {
+		return x.TunnelDialMs
+	}
+	return 0
 }
 
 type FRPServerRuntimeInfo struct {
@@ -1064,7 +1088,7 @@ const file_types_frp_proto_rawDesc = "" +
 	"\rfrp_client_id\x18\x02 \x01(\tR\vfrpClientId\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12!\n" +
 	"\fvisitor_type\x18\x04 \x01(\tR\vvisitorType\x12*\n" +
-	"\x11typed_config_json\x18\x05 \x01(\fR\x0ftypedConfigJson\"\x84\x03\n" +
+	"\x11typed_config_json\x18\x05 \x01(\fR\x0ftypedConfigJson\"\x91\x04\n" +
 	"\x14FRPClientRuntimeInfo\x12\"\n" +
 	"\rfrp_client_id\x18\x01 \x01(\tR\vfrpClientId\x12+\n" +
 	"\x11attempted_version\x18\x02 \x01(\x03R\x10attemptedVersion\x12'\n" +
@@ -1075,7 +1099,12 @@ const file_types_frp_proto_rawDesc = "" +
 	"\rrestore_error\x18\x06 \x01(\tR\frestoreError\x12\x1b\n" +
 	"\trun_error\x18\a \x01(\tR\brunError\x124\n" +
 	"\aproxies\x18\b \x03(\v2\x1a.common.ProxyWorkingStatusR\aproxies\x12?\n" +
-	"\rdesired_state\x18\t \x01(\x0e2\x1a.types_frp.FRPDesiredStateR\fdesiredState\"\xce\x02\n" +
+	"\rdesired_state\x18\t \x01(\x0e2\x1a.types_frp.FRPDesiredStateR\fdesiredState\x12,\n" +
+	"\x0ftunnel_endpoint\x18\n" +
+	" \x01(\tH\x00R\x0etunnelEndpoint\x88\x01\x01\x12#\n" +
+	"\rbackup_tunnel\x18\v \x01(\bR\fbackupTunnel\x12$\n" +
+	"\x0etunnel_dial_ms\x18\f \x01(\rR\ftunnelDialMsB\x12\n" +
+	"\x10_tunnel_endpoint\"\xce\x02\n" +
 	"\x14FRPServerRuntimeInfo\x12\"\n" +
 	"\rfrp_server_id\x18\x01 \x01(\tR\vfrpServerId\x12+\n" +
 	"\x11attempted_version\x18\x02 \x01(\x03R\x10attemptedVersion\x12'\n" +
@@ -1168,6 +1197,7 @@ func file_types_frp_proto_init() {
 	file_types_frp_proto_msgTypes[0].OneofWrappers = []any{}
 	file_types_frp_proto_msgTypes[1].OneofWrappers = []any{}
 	file_types_frp_proto_msgTypes[2].OneofWrappers = []any{}
+	file_types_frp_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

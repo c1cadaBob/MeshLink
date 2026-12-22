@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -23,16 +25,45 @@ type RouteState struct {
 	// InputsHash 是本次 plan 所依赖的“配置输入”（peers/links/ACL/policy 覆盖参数）的哈希，
 	// 见 hashPlanInputs。用于冷却复用的“配置身份”判定：CRUD 变更（增删 peer/link、ACL、
 	// policy override）必须让 InputsHash 变化，从而立即打破冷却、绕开陈旧的 PlanHash 复用。
-	InputsHash   string
-	TopologyHash string // 候选边与可选路边的成员变化必须立即打破冷却。
-	LastChange   time.Time
-	PeerConfigs  map[uint][]*pb.WireGuardPeerConfig
-	Adjs         map[uint][]Edge
-	FinalEdges   map[uint][]Edge
+	InputsHash     string
+	TopologyHash   string // 候选边与可选路边的成员变化必须立即打破冷却。
+	LastChange     time.Time
+	PeerConfigs    map[uint][]*pb.WireGuardPeerConfig
+	Adjs           map[uint][]Edge
+	FinalEdges     map[uint][]Edge
+	endpointTrials map[[2]uint]endpointTrial // 有方向。各目标的入口与失败时间独立维护。
+}
+
+// CachedDiagnosticEdges 仅在展示公钥损坏时返回冷却期内的只读诊断边。
+// 用原私钥及当前网络配置核对原快照，不向任何 Agent 重新发布失效配置。
+func (s *RouteState) CachedDiagnosticEdges(peers []*models.WireGuard, links []*models.WireGuardLink,
+	policy RoutingPolicy, now time.Time) (map[uint][]Edge, bool) {
+	if s == nil || now.Before(s.LastChange) || now.Sub(s.LastChange) >= policy.RouteSwitchCooldown {
+		return nil, false
+	}
+	members := slices.Clone(peers)
+	corrected := false
+	for i, peer := range members {
+		if peer == nil || peer.WireGuardEntity == nil || peer.PublicKey == "" || peer.PrivateKey == "" || isExternalMember(peer) {
+			continue
+		}
+		if _, err := peer.DerivePublicKey(); err != nil {
+			clone, entity := *peer, *peer.WireGuardEntity
+			entity.PublicKey = ""
+			clone.WireGuardEntity = &entity
+			members[i] = &clone
+			corrected = true
+		}
+	}
+	if !corrected || hashPlanInputs(members, links, policy) != s.InputsHash {
+		return nil, false
+	}
+	return s.FinalEdges, true
 }
 
 // RouteChange 描述一次 PlanHash 变化（用于 Task 14 推送增量）。
 type RouteChange struct {
+	Switches     []models.EndpointSwitch
 	NetworkID    uint
 	PlanHash     string
 	AddedEdges   []EdgeKey
@@ -144,6 +175,7 @@ func PlanAllowedIPsWithState(cache app.RouteStateCache, networkID uint,
 	policy RoutingPolicy, now time.Time) (*RouteState, bool, error) {
 
 	var changed bool
+	policy.planTime = now
 	currentInputsHash := hashPlanInputs(peers, links, policy)
 	idToPeer, order := buildNodeIndexSorted(peers)
 	res, err := cache.WithLock(networkID, func(prevAny any) (any, error) {
@@ -156,12 +188,13 @@ func PlanAllowedIPsWithState(cache app.RouteStateCache, networkID uint,
 		if err != nil {
 			return nil, err
 		}
+		trials, switches := selectAutomaticEndpoints(adjs, idToPeer, prev, policy, now)
 		spfAdjs := filterAdjacencyForSymmetricLinks(order, filterAdjacencyForSPF(order, adjs, idToPeer, policy))
 		topologyHash := hashGraphMembership(order, adjs, spfAdjs)
 
 		// 1) 冷却复用：配置身份不变 + 期内 + 存在在用边 + 在用边全部存活
 		if prev != nil && prev.InputsHash == currentInputsHash &&
-			prev.TopologyHash == topologyHash &&
+			prev.TopologyHash == topologyHash && maps.Equal(prev.endpointTrials, trials) &&
 			now.Sub(prev.LastChange) < policy.RouteSwitchCooldown &&
 			len(prev.UsedEdges) > 0 && usedEdgesAlive(prev.UsedEdges, idToPeer, policy) {
 			return prev, nil
@@ -181,14 +214,15 @@ func PlanAllowedIPsWithState(cache app.RouteStateCache, networkID uint,
 		}
 
 		next := &RouteState{
-			UsedEdges:    collectUsedEdges(finalEdges),
-			PlanHash:     hashPlan(cfgs),
-			InputsHash:   currentInputsHash,
-			TopologyHash: topologyHash,
-			PeerConfigs:  cfgs,
-			Adjs:         adjs,
-			FinalEdges:   finalEdges,
-			LastChange:   now,
+			UsedEdges:      collectUsedEdges(finalEdges),
+			PlanHash:       hashPlanWithPreconnect(cfgs, adjs, order),
+			endpointTrials: trials,
+			InputsHash:     currentInputsHash,
+			TopologyHash:   topologyHash,
+			PeerConfigs:    cfgs,
+			Adjs:           adjs,
+			FinalEdges:     finalEdges,
+			LastChange:     now,
 		}
 
 		// 3) 变更检测
@@ -206,7 +240,7 @@ func PlanAllowedIPsWithState(cache app.RouteStateCache, networkID uint,
 
 		changed = true
 		added, removed := diffEdges(prev.UsedEdges, next.UsedEdges)
-		cache.EmitChange(&RouteChange{NetworkID: networkID, PlanHash: next.PlanHash, AddedEdges: added, RemovedEdges: removed})
+		cache.EmitChange(&RouteChange{Switches: switches, NetworkID: networkID, PlanHash: next.PlanHash, AddedEdges: added, RemovedEdges: removed})
 		return next, nil
 	})
 	if err != nil {
@@ -294,6 +328,20 @@ func diffEdges(prev, next map[EdgeKey]struct{}) (added, removed []EdgeKey) {
 	return added, removed
 }
 
+// 预连接尚无 AllowedIPs，不在 cfgs 中。入口变化也必须触发推送，包括双向打洞时双方的更新。
+func hashPlanWithPreconnect(cfgs map[uint][]*pb.WireGuardPeerConfig, adjs map[uint][]Edge, order []uint) string {
+	h := sha256.New()
+	fmt.Fprint(h, hashPlan(cfgs))
+	for _, from := range order {
+		for _, edge := range adjs[from] {
+			if edge.toEndpoint != nil {
+				fmt.Fprintf(h, "|%d>%d:%q", from, edge.to, endpointTarget(edge.toEndpoint.ToPB()))
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // hashPlan 对 plan 结果做确定性哈希：owner → peer → AllowedIPs+endpoint。
 func hashPlan(cfgs map[uint][]*pb.WireGuardPeerConfig) string {
 	owners := make([]uint, 0, len(cfgs))
@@ -342,6 +390,7 @@ func hashPlanInputs(peers []*models.WireGuard, links []*models.WireGuardLink, po
 		fmt.Fprintf(h, "peer|%d|%s|%s|%s|%d|%d|%d|tags:%s|",
 			p.ID, p.AgentIDOrEmpty(), p.PrivateKey, p.LocalAddress, p.ListenPort, p.WsListenPort, p.NetworkID, strings.Join(tags, ","))
 
+		fmt.Fprintf(h, "member|%s|%s|%s|%d|%q;", p.MemberKind, p.BackendType, p.PublicKey, p.AccessPointWGIDOrZero(), p.AdvertisedRoutes)
 		eps := make([]*models.Endpoint, len(p.AdvertisedEndpoints))
 		copy(eps, p.AdvertisedEndpoints)
 		sort.Slice(eps, func(i, j int) bool {
@@ -367,7 +416,7 @@ func hashPlanInputs(peers []*models.WireGuard, links []*models.WireGuardLink, po
 			if e == nil || e.EndpointEntity == nil {
 				continue
 			}
-			fmt.Fprintf(h, "ep|%s|%d|%s|%s;", e.Host, e.Port, e.Uri, e.Type)
+			fmt.Fprintf(h, "ep|%d|%s|%d|%s|%s|%s;", e.ID, e.Host, e.Port, e.Uri, e.Type, e.DiscoverySource)
 		}
 		fmt.Fprint(h, "|")
 	}

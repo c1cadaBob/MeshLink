@@ -351,6 +351,7 @@ type RouteStateCache interface {
 // 定义在 app 包而非 services/wg，是为了避免 wg → app 的 import 环
 // （app 不能 import services/wg，但 services/wg 需要引用这个类型作为接口方法签名）。
 type RateInfo struct {
+	StartedAt    time.Time
 	TxBps, RxBps float64
 	SampledAt    time.Time
 }

@@ -47,6 +47,7 @@ import {
 } from "@/lib/wireguard-runtime"
 import { InterfaceName } from "./controls"
 import { AllowedIPs } from "./allowed-ips"
+import { EndpointObservation } from "./endpoint-observation"
 export function RuntimePeerFields({
   peer,
   config,
@@ -276,6 +277,21 @@ export function InterfaceRuntime({
           ))}
         </InformationFields>
       </OverviewSection>
+      {!query.error && info.discoveredEndpoints.length > 0 && (
+        <OverviewSection title={t("wg.discoveredEndpoints")}>
+          <p className="text-ui color-muted">{t("wg.discoveredHelp")}</p>
+          <InformationFields>
+            {info.discoveredEndpoints.map((endpoint, index) => (
+              <InformationField
+                key={index}
+                label={`${t("wg.candidateEndpoint")} ${index + 1}`}
+              >
+                <EndpointObservation endpoint={endpoint} />
+              </InformationField>
+            ))}
+          </InformationFields>
+        </OverviewSection>
+      )}
       <OverviewSection title={t("wg.peerRuntime")}>
         <ExpandableTable
           caption={t("wg.peerRuntime")}

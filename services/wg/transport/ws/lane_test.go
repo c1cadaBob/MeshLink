@@ -681,7 +681,7 @@ func TestHeartbeat_HalfOpenPeerDetectedAndRedialed(t *testing.T) {
 		if err != nil {
 			return
 		}
-		_ = c
+		defer c.Close()
 		<-done // park：不读不 pong（半开），测试结束时释放
 	}))
 	defer srv.Close()
@@ -702,7 +702,8 @@ func TestHeartbeat_HalfOpenPeerDetectedAndRedialed(t *testing.T) {
 	}
 	_ = bind.Send([][]byte{wgPacket(1, 148)}, ep)
 	deadline := time.Now().Add(3 * time.Second)
-	for priorityDials.Load() < 2 && time.Now().Before(deadline) {
+	// 服务端收到请求早于客户端完成升级和重连计数，等待两者都完成。
+	for (priorityDials.Load() < 2 || bind.Stats().Reconnects == 0) && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if got := priorityDials.Load(); got < 2 {

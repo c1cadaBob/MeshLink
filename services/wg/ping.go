@@ -356,15 +356,12 @@ func endpointICMPHost(ep *pb.Endpoint) string {
 
 	// 优先使用 Host（兼容老数据），并剥离可能的端口。
 	if ep.GetHost() != "" {
-		if host, _, err := net.SplitHostPort(ep.GetHost()); err == nil && host != "" {
-			return host
-		}
-		return ep.GetHost()
+		return endpointHost(ep.GetHost())
 	}
 
 	// 兜底：从 Uri 提取 hostname
 	if ep.GetUri() != "" {
-		u, err := url.Parse(ep.GetUri())
+		u, err := url.Parse(strings.TrimSpace(ep.GetUri()))
 		if err == nil {
 			if hn := u.Hostname(); hn != "" {
 				return hn
@@ -382,7 +379,7 @@ func endpointTCPTarget(ep *pb.Endpoint) (string, error) {
 
 	// 优先使用 Uri（ws/wss 场景更准确）
 	if ep.GetUri() != "" {
-		u, err := url.Parse(ep.GetUri())
+		u, err := url.Parse(strings.TrimSpace(ep.GetUri()))
 		if err != nil {
 			return "", errors.Join(fmt.Errorf("parse uri '%s'", ep.GetUri()), err)
 		}
@@ -417,7 +414,7 @@ func endpointTCPTarget(ep *pb.Endpoint) (string, error) {
 		// ws 类型未显式配置端口时，默认按 ws=80 处理
 		port = 80
 	}
-	return net.JoinHostPort(host, strconv.FormatUint(uint64(port), 10)), nil
+	return endpointHostPort(host, port), nil
 }
 
 func defaultPortForScheme(scheme string) uint32 {

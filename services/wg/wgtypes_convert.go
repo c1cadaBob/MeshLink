@@ -44,8 +44,15 @@ func peerToWgtypesConfig(peer *defs.WireGuardPeerConfig, replaceAllowedIPs bool)
 			// spec §4.2:kernel 后端只说 UDP;master 侧已过滤,这里兜底。
 			// transportNameOf 与 node_capability.go 的 endpointTransportName 共享同一份
 			// ws 判定口径(Type 含 ws 或 Uri 是 ws(s):// 前缀),防止两处漂移(发现 3)。
-		} else if host := ep.GetHost(); host != "" && ep.GetPort() > 0 {
-			addr, err := net.ResolveUDPAddr("udp", fmt.Sprintf("%s:%d", host, ep.GetPort()))
+		} else if ep.GetHost() != "" || ep.GetUri() != "" {
+			host := endpointHostPort(ep.GetHost(), ep.GetPort())
+			if host == "" && ep.GetHost() == "" {
+				host = normalizeEndpointURI(ep.GetUri())
+			}
+			if host == "" {
+				return wgtypes.PeerConfig{}, fmt.Errorf("missing or invalid peer endpoint port")
+			}
+			addr, err := net.ResolveUDPAddr("udp", host)
 			if err != nil {
 				return wgtypes.PeerConfig{}, fmt.Errorf("resolve peer endpoint: %w", err)
 			}

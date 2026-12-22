@@ -2,13 +2,13 @@ package wg
 
 import (
 	"errors"
+	"time"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/models"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
 	"github.com/VaalaCat/frp-panel/services/wg"
-	"github.com/samber/lo"
 )
 
 // validateMemberAgentID 按 MemberKind 校验归属：managed 成员必须绑定 Agent，
@@ -32,6 +32,7 @@ func validateMemberAgentID(memberKind, agentID string) error {
 // networkPeers 为空时跳过 ACL 加载（避免越界访问 networkPeers[0]），返回一个不带 ACL 限制的 policy——
 // 调用方在 peers 为空时通常也不会真正走到 plan 逻辑（PlanAllowedIPsWithState 对空 peers 直接返回空结果）。
 func buildRoutingPolicy(ctx *app.Context, networkPeers []*models.WireGuard) wg.RoutingPolicy {
+	addDiscoveredEndpoints(ctx, networkPeers, time.Now())
 	topoCache := ctx.GetApp().GetNetworkTopologyCache()
 
 	var acl *wg.ACL
@@ -52,14 +53,34 @@ func buildRoutingPolicy(ctx *app.Context, networkPeers []*models.WireGuard) wg.R
 }
 
 func adjsToPB(resp map[uint][]wg.Edge) map[uint32]*pb.WireGuardLinks {
+	return scopedAdjsToPB(resp, nil)
+}
+
+// Agent 只需要本接口的出边用于预连接和探测，以及入边用于识别被动端的传输切换。
+// 其他接口之间的地址与 URI 仅供已授权的网络拓扑查询使用。
+func agentAdjsToPB(resp map[uint][]wg.Edge, localID uint32) map[uint32]*pb.WireGuardLinks {
+	if localID == 0 {
+		return nil
+	}
+	return scopedAdjsToPB(resp, &localID)
+}
+
+func scopedAdjsToPB(resp map[uint][]wg.Edge, localID *uint32) map[uint32]*pb.WireGuardLinks {
 	adjs := make(map[uint32]*pb.WireGuardLinks)
-	for id, peerConfigs := range resp {
-		adjs[uint32(id)] = &pb.WireGuardLinks{
-			Links: lo.Map(peerConfigs, func(e wg.Edge, _ int) *pb.WireGuardLink {
-				v := e.ToPB()
-				v.FromWireguardId = uint32(uint(id))
-				return v
-			}),
+	for id, edges := range resp {
+		from := uint32(id)
+		keepAll := localID == nil || from == *localID
+		links := &pb.WireGuardLinks{}
+		for _, edge := range edges {
+			link := edge.ToPB()
+			if !keepAll && link.GetToWireguardId() != *localID {
+				continue
+			}
+			link.FromWireguardId = from
+			links.Links = append(links.Links, link)
+		}
+		if keepAll || len(links.Links) > 0 {
+			adjs[from] = links
 		}
 	}
 
@@ -137,6 +158,7 @@ func peerConfigsToPBAdjs(peerCfgs map[uint][]*pb.WireGuardPeerConfig, allEdges m
 				DownBandwidthMbps: 0, // 下面统一填充
 				Active:            true,
 				ToEndpoint:        pc.GetEndpoint(),
+				DialMode:          edgePBByTo[toID].GetDialMode(),
 				Routes:            pc.GetAllowedIps(),
 			})
 		}

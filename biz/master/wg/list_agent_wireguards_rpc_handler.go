@@ -125,7 +125,7 @@ func ListAgentWireGuards(ctx *app.Context, req *pb.ListAgentWireGuardsRequest) (
 					return peerCfg
 				})
 
-			r.Adjs = adjsToPB(networkAllEdgesMap[wgCfg.NetworkID])
+			r.Adjs = agentAdjsToPB(networkAllEdgesMap[wgCfg.NetworkID], r.GetId())
 
 			fillConnectablePeersAsPreconnect(r, uint32(wgCfg.ID), idToWg, log)
 			sortPeersStable(r)
@@ -182,6 +182,8 @@ func fillConnectablePeersAsPreconnect(r *pb.WireGuardConfig, localID uint32, idT
 			if l.GetToEndpoint() != nil {
 				m := &models.Endpoint{}
 				m.FromPB(l.GetToEndpoint())
+				m.DiscoverySource = l.GetToEndpoint().GetDiscoverySource()
+				m.DiscoveredAtMs = l.GetToEndpoint().GetDiscoveredAtMs()
 				specifiedEndpoint = m
 			}
 			specifiedEndpoint = wgsvc.PickPeerEndpoint(requester, remote, specifiedEndpoint)

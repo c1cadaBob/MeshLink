@@ -540,6 +540,9 @@ func validateServiceListeners(tx *gorm.DB, user models.UserInfo, proxy *models.F
 		if !strings.Contains(name, "{{") && name == otherName {
 			return fmt.Errorf("service name is already used on this public entry")
 		}
+		if frpconfig.XTCPPairsWithName(name, otherName, view) || frpconfig.XTCPPairsWithName(otherName, name, other) {
+			return fmt.Errorf("XTCP fallback service name is already used on this gateway")
+		}
 		if peer.ProxyType != proxy.ProxyType {
 			continue
 		}

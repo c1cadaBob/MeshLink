@@ -620,7 +620,7 @@ export function ServiceEditor({
                 locked ||
                 mode !== "form" ||
                 !formView ||
-                !["tcp", "udp", "stcp"].includes(formView.protocol) ||
+                !["tcp", "udp", "stcp", "xtcp"].includes(formView.protocol) ||
                 !!formView.fields.plugin
               }
             >
@@ -633,7 +633,7 @@ export function ServiceEditor({
           {!guided &&
             (mode !== "form" ||
               (formView &&
-                (!["tcp", "udp", "stcp"].includes(formView.protocol) ||
+                (!["tcp", "udp", "stcp", "xtcp"].includes(formView.protocol) ||
                   !!formView.fields.plugin))) && (
               <p className="text-ui color-muted">{t("setup.advancedOnly")}</p>
             )}

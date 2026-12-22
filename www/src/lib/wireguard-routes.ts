@@ -71,6 +71,11 @@ export type RouteTrace = {
   targetId?: number
   status: "reached" | "missing" | "ambiguous" | "loop" | "unknown-target"
 }
+// 跳数来自下发路由的逐跳跟踪。缺失、环路和归属歧义必须保留原来的诊断。
+export function plannedRouteKind(trace: RouteTrace) {
+  if (trace.status !== "reached" || trace.interfaceIds.length < 2) return
+  return trace.interfaceIds.length === 2 ? "wg.directRoute" : "wg.relayRoute"
+}
 export function traceRoute(
   sourceId: number,
   targetCidr: string,

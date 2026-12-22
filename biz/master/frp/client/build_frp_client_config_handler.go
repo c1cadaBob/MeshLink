@@ -76,7 +76,7 @@ func buildFRPClientTarget(client *models.FRPClient, proxies []*models.FRPClientP
 	if client.ConfigMode != models.FRPConfigModeStructured {
 		return nil, fmt.Errorf("invalid frp client config mode")
 	}
-	base, _, err := frpconfig.ClientSourcesFromModels(client, nil, visitors, false)
+	base, proxies, err := frpconfig.ClientTargetFromModels(client, proxies, visitors)
 	if err != nil {
 		return nil, err
 	}

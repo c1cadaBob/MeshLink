@@ -150,7 +150,7 @@ func (c *networkTopologyCache) GetPeerRates(wireguardId uint) map[string]app.Rat
 		if cur.rx >= prev.rx {
 			rxBps = float64(cur.rx-prev.rx) * 8 / dt
 		}
-		out[pk] = app.RateInfo{TxBps: txBps, RxBps: rxBps, SampledAt: curS.at}
+		out[pk] = app.RateInfo{StartedAt: prevS.at, TxBps: txBps, RxBps: rxBps, SampledAt: curS.at}
 	}
 	return out
 }

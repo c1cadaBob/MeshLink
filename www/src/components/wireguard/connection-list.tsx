@@ -10,7 +10,11 @@ import type {
   ConnectionPair,
   ConnectionDirection,
 } from "@/lib/wireguard-connections"
-import { memberName, connectionLatency } from "@/lib/wireguard-connections"
+import {
+  memberName,
+  connectionLatency,
+  connectionPathState,
+} from "@/lib/wireguard-connections"
 import { endpointURI } from "@/lib/wireguard-configuration"
 import { wireguardMutationOptions } from "@/lib/query/wireguard"
 import { clampListPage, listSortFields, sortListRows } from "@/lib/list-query"
@@ -32,7 +36,6 @@ import { DataTablePagination } from "@/components/base/data-table-pagination"
 import { DeleteImpactDialog } from "@/components/base/delete-impact-dialog"
 import { useDeleteImpact } from "@/lib/query/delete-impact"
 import { notifySuccess } from "@/lib/notify"
-import { StatusBadge } from "@/components/base/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenuGroup,
@@ -208,7 +211,7 @@ export function ConnectionList({
             direction,
           }))
         }
-        sharedColumns={["source", "used", "actions"]}
+        sharedColumns={["source", "actions"]}
         rowLabel={({ direction }) =>
           t("wg.pairDetails", {
             local: memberName(member(direction.localId)),
@@ -274,13 +277,9 @@ export function ConnectionList({
           },
           {
             id: "used",
-            header: t("wg.inUse"),
+            header: t("wg.pathState"),
             className: "w-px",
-            cell: ({ pair }) => (
-              <StatusBadge tone={pair.used ? "success" : "neutral"}>
-                {t(pair.used ? "wg.inUse" : "wg.unused")}
-              </StatusBadge>
-            ),
+            cell: ({ direction }) => t(connectionPathState(direction)),
           },
           {
             id: "endpoint",
@@ -308,7 +307,7 @@ export function ConnectionList({
                     className="max-w-80 truncate"
                     title={direction.observed?.runtimeEndpoint}
                   >
-                    {direction.observed?.runtimeEndpoint ?? "—"}
+                    {direction.observed?.runtimeEndpoint || "—"}
                   </span>
                 </span>
               </div>
@@ -324,9 +323,10 @@ export function ConnectionList({
           },
           {
             id: "latency",
-            header: t("wg.latency"),
+            header: t("wg.routingLatency"),
             className: "w-px",
-            cell: ({ direction }) => connectionLatency(direction.observed),
+            cell: ({ direction }) =>
+              connectionLatency(direction.candidate ?? direction.planned),
           },
           {
             id: "up",
@@ -334,7 +334,7 @@ export function ConnectionList({
             className: "w-px",
             cell: ({ direction }) => {
               const link =
-                direction.planned ?? direction.observed ?? direction.saved
+                direction.planned ?? direction.candidate ?? direction.saved
               return link ? `${link.upBandwidthMbps} Mbps` : "—"
             },
           },
@@ -344,7 +344,7 @@ export function ConnectionList({
             className: "w-px",
             cell: ({ direction }) => {
               const link =
-                direction.planned ?? direction.observed ?? direction.saved
+                direction.planned ?? direction.candidate ?? direction.saved
               return link ? `${link.downBandwidthMbps} Mbps` : "—"
             },
           },

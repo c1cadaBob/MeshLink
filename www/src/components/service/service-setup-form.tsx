@@ -8,6 +8,8 @@ import { FormInput } from "@/components/base/form-input"
 import { RequestError } from "@/components/base/request-error"
 import { ConfigurationLayout } from "@/components/base/configuration-layout"
 import { RuntimeGraphField } from "@/components/base/runtime-graph"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { XTCPFallbackField } from "@/components/frp/xtcp-fallback-field"
 import { SecretInput } from "@/components/base/secret-input"
 import { ResourceStatusBadge } from "@/components/base/status-badge"
 import { AgentCombobox } from "@/components/agent/agent-combobox"
@@ -18,6 +20,8 @@ import { getAgentConnectionStatus } from "@/lib/agent-connection"
 import { parseAddress, formatAddress } from "@/lib/address"
 import {
   serviceAccessMode,
+  xtcpFallbackEnabled,
+  xtcpFallbackPatch,
   type ServiceDraft,
   type ProxyFormPatch,
 } from "@/lib/service-config"
@@ -41,7 +45,7 @@ export function ServiceSetupForm({
   server?: FRPServerInfo
   onChange(value: ServiceDraft): void
   onEdit(
-    field: "target" | "listener" | "other",
+    field: "target" | "listener" | "other" | "protocol",
     value: string | ProxyFormPatch
   ): void
   step: number
@@ -290,14 +294,36 @@ export function ServiceSetupForm({
             />
           </div>
           {privateService ? (
-            <SecretInput
-              id="setup-private-key"
-              label={t("service.secretKey")}
-              value={String(view.fields.secretKey ?? "")}
-              onChange={(secretKey) => onEdit("other", { secretKey })}
-              disabled={disabled}
-              description={t("connectionGuide.privateHelp")}
-            />
+            <>
+              <ToggleGroup
+                aria-label={t("common.protocol")}
+                value={[view.protocol]}
+                disabled={disabled}
+                onValueChange={(values) => {
+                  if (values[0]) onEdit("protocol", values[0])
+                }}
+              >
+                <ToggleGroupItem value="stcp">STCP</ToggleGroupItem>
+                <ToggleGroupItem value="xtcp">XTCP</ToggleGroupItem>
+              </ToggleGroup>
+              <SecretInput
+                id="setup-private-key"
+                label={t("service.secretKey")}
+                value={String(view.fields.secretKey ?? "")}
+                onChange={(secretKey) => onEdit("other", { secretKey })}
+                disabled={disabled}
+                description={t("connectionGuide.privateHelp")}
+              />
+              {view.protocol === "xtcp" && (
+                <XTCPFallbackField
+                  checked={xtcpFallbackEnabled(view.fields)}
+                  disabled={disabled}
+                  onChange={(enabled) =>
+                    onEdit("other", xtcpFallbackPatch(view.fields, enabled))
+                  }
+                />
+              )}
+            </>
           ) : (
             <FormInput
               id="setup-public-port"
@@ -361,13 +387,21 @@ export function ServiceSetupForm({
                 privateService ? "service.accessMode" : "setup.externalAddress"
               )}
             >
-              {privateService ? t("service.privateAccessHint") : address}
+              {privateService
+                ? xtcpFallbackEnabled(view.fields)
+                  ? t("service.xtcpFallback")
+                  : view.protocol.toUpperCase()
+                : address}
             </RuntimeGraphField>
           </div>
           <div className="rounded-lg border bg-muted/30 p-3 text-body">
             <p>
               {privateService
-                ? t("connectionGuide.privateHelp")
+                ? t(
+                    xtcpFallbackEnabled(view.fields)
+                      ? "service.xtcpFallbackHint"
+                      : "connectionGuide.privateHelp"
+                  )
                 : t("setup.firewallHelp", {
                     protocol: view.protocol.toUpperCase(),
                     port: listener.port,

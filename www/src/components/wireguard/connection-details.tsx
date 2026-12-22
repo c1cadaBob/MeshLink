@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next"
-import type { WireGuardConfig } from "@/lib/pb/types_wg"
+import { formatTimestamp, type Locale } from "@/i18n"
+import { WireGuardLinkDialMode, type WireGuardConfig } from "@/lib/pb/types_wg"
 import type { ConnectionPair } from "@/lib/wireguard-connections"
 import {
   findRuntimePeer,
   connectionLatency,
+  connectionPathState,
   memberName,
 } from "@/lib/wireguard-connections"
 import { endpointURI } from "@/lib/wireguard-configuration"
@@ -13,6 +15,15 @@ import { RuntimeGraphField } from "@/components/base/runtime-graph"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { InterfaceName } from "./controls"
 import { RuntimePeerFields } from "./interface-runtime"
+import { EndpointObservation } from "./endpoint-observation"
+
+const dialLabels = {
+  [WireGuardLinkDialMode.ACTIVE]: "wg.active",
+  [WireGuardLinkDialMode.PASSIVE]: "wg.passive",
+  [WireGuardLinkDialMode.AUTO]: "wg.auto",
+  [WireGuardLinkDialMode.UNSPECIFIED]: "wg.unknown",
+} as const
+
 export function ConnectionDetails({
   pair,
   localInterfaceId,
@@ -58,15 +69,28 @@ function ConnectionDirectionDetails({
   localId: number
   members: readonly WireGuardConfig[]
 }) {
-  const { t } = useTranslation()
-  const direction = pair.directions.find(
+  const { t, i18n } = useTranslation()
+  const selected = pair.directions.find(
     (direction) => direction.localId === localId
   )!
   const local = members.find((member) => member.id === localId)
-  const peer = members.find((member) => member.id === direction.peerId)
+  const peer = members.find((member) => member.id === selected.peerId)
   const { runtime, agentError, refetchAgent, nodeOffline } =
     useInterfaceRuntime(local, !!local && local.memberKind !== "external")
-  const link = direction.planned ?? direction.observed ?? direction.saved
+  const direction =
+    nodeOffline || agentError ? { ...selected, observed: undefined } : selected
+  const link = direction.planned ?? direction.candidate ?? direction.saved
+  const pathState = connectionPathState(direction)
+  const dialMode =
+    direction.candidate?.dialMode ||
+    direction.saved?.dialMode ||
+    link?.dialMode ||
+    WireGuardLinkDialMode.UNSPECIFIED
+  const selectedEndpoint = direction.planned?.inUse
+    ? direction.planned.toEndpoint
+    : undefined
+  const candidate = direction.candidate?.toEndpoint
+  const observed = direction.observed
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-col gap-2">
@@ -76,19 +100,44 @@ function ConnectionDirectionDetails({
         <RuntimeGraphField label={t("wg.to")}>
           <InterfaceName config={peer} id={direction.peerId} />
         </RuntimeGraphField>
+        <RuntimeGraphField label={t("wg.pathState")}>
+          {t(pathState)}
+        </RuntimeGraphField>
+        <RuntimeGraphField label={t("wg.dialMode")}>
+          {t(dialLabels[dialMode] ?? "wg.unknown")}
+        </RuntimeGraphField>
         <RuntimeGraphField label={t("wg.configured")}>
           {direction.saved?.toEndpoint
             ? endpointURI(direction.saved.toEndpoint)
             : t("wg.autoEndpoint")}
         </RuntimeGraphField>
-        <RuntimeGraphField label={t("wg.actual")}>
-          {direction.observed?.runtimeEndpoint ?? "—"}
+        {selectedEndpoint && (
+          <RuntimeGraphField label={t("wg.plannedEndpoint")}>
+            <EndpointObservation endpoint={selectedEndpoint} />
+          </RuntimeGraphField>
+        )}
+        {candidate &&
+          endpointURI(candidate) !== endpointURI(selectedEndpoint) && (
+            <RuntimeGraphField label={t("wg.candidateEndpoint")}>
+              <EndpointObservation endpoint={candidate} />
+            </RuntimeGraphField>
+          )}
+        <RuntimeGraphField label={t("wg.reportedEndpoint")}>
+          {observed?.runtimeEndpoint || "—"}
         </RuntimeGraphField>
-        <RuntimeGraphField label={t("wg.transport")}>
-          {direction.observed?.activeTransport.toUpperCase() || t("wg.unknown")}
+        <RuntimeGraphField label={t("wg.reportedAt")}>
+          {formatTimestamp(
+            observed?.reportedAtMs ?? 0n,
+            i18n.resolvedLanguage as Locale
+          ) ?? "—"}
         </RuntimeGraphField>
-        <RuntimeGraphField label={t("wg.latency")}>
-          {connectionLatency(direction.observed)}
+        {observed?.activeTransport && (
+          <RuntimeGraphField label={t("wg.reportedTransport")}>
+            {observed.activeTransport.toUpperCase()}
+          </RuntimeGraphField>
+        )}
+        <RuntimeGraphField label={t("wg.routingLatency")}>
+          {connectionLatency(direction.candidate ?? direction.planned)}
         </RuntimeGraphField>
         <RuntimeGraphField label={t("wg.upBandwidth")}>
           {link ? `${link.upBandwidthMbps} Mbps` : "—"}
@@ -97,14 +146,13 @@ function ConnectionDirectionDetails({
           {link ? `${link.downBandwidthMbps} Mbps` : "—"}
         </RuntimeGraphField>
         <RuntimeGraphField label={t("wg.rate")}>
-          {direction.observed
-            ? `${(direction.observed.rateBps / 1e6).toFixed(2)} Mbps`
-            : "—"}
+          {observed ? `${(observed.rateBps / 1e6).toFixed(2)} Mbps` : "—"}
         </RuntimeGraphField>
         <RuntimeGraphField label="ID">
           {direction.saved?.uuid || "—"}
         </RuntimeGraphField>
       </div>
+      <p className="text-ui color-muted">{t("wg.routeNote")}</p>
       {agentError && <RequestError error={agentError} onRetry={refetchAgent} />}
       {!nodeOffline && runtime.error && (
         <RequestError
@@ -112,10 +160,20 @@ function ConnectionDirectionDetails({
           onRetry={() => void runtime.refetch()}
         />
       )}
-      <RuntimePeerFields
-        peer={findRuntimePeer(nodeOffline ? undefined : runtime.data, peer)}
-        config={peer}
-      />
+      {local?.memberKind !== "external" && (
+        <>
+          <h3 className="text-section">{t("wg.peerRuntime")}</h3>
+          <RuntimePeerFields
+            peer={findRuntimePeer(
+              nodeOffline || agentError || runtime.error
+                ? undefined
+                : runtime.data,
+              peer
+            )}
+            config={peer}
+          />
+        </>
+      )}
     </div>
   )
 }

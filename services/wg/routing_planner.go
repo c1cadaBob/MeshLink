@@ -341,6 +341,12 @@ func validateActiveLinkDirection(key EdgeKey, pair *configuredLinkPair, highMode
 	if highMode == pb.WireGuardLinkDialMode_WIRE_GUARD_LINK_DIAL_MODE_ACTIVE {
 		activeLink, activeFrom, activeTo = pair.highToLow, highPeer, lowPeer
 	}
+	// AUTO 的旧端点记录会被清空，只有实际生效的手动入口需要核对归属。
+	if activeLink.DialMode == pb.WireGuardLinkDialMode_WIRE_GUARD_LINK_DIAL_MODE_ACTIVE && activeLink.ToEndpoint != nil {
+		if owner := activeLink.ToEndpoint.WireGuardIDOrZero(); owner != 0 && owner != activeTo.ID {
+			return fmt.Errorf("wireguard link pair %d <-> %d endpoint belongs to another member", key.From, key.To)
+		}
+	}
 	if linkDirectionHasCompatibleEndpoint(activeFrom, activeTo, activeLink) {
 		return nil
 	}
@@ -654,6 +660,13 @@ func filterAdjacencyForSPF(order []uint, adj map[uint][]Edge, idToPeer map[uint]
 			// （UDP 被封时 endpoint ICMP 仍通、kernel 节点不应答 virt TCP）。
 			if edgeHandshakeDead(from, e.to, idToPeer, policy) {
 				continue
+			}
+			// 临时发现地址只用于预连接，不能仅凭 ICMP 采样把在用中继路由切走。
+			if e.toEndpoint != nil && e.toEndpoint.DiscoverySource != "" {
+				report := observeEndpoint(idToPeer[from], idToPeer[e.to], endpointTarget(e.toEndpoint.ToPB()), policy, policy.planTime)
+				if !report.recentHandshake {
+					continue
+				}
 			}
 			if e.explicit {
 				ret[from] = append(ret[from], e)
@@ -1076,7 +1089,11 @@ func getOneWayHandshakeAge(fromWGID, toWGID uint, idToPeer map[uint]*models.Wire
 	if observation.latestSuccessfulAt.IsZero() {
 		return 0, false
 	}
-	age := time.Since(observation.latestSuccessfulAt)
+	now := policy.planTime
+	if now.IsZero() {
+		now = time.Now()
+	}
+	age := now.Sub(observation.latestSuccessfulAt)
 	if age < 0 {
 		age = 0
 	}

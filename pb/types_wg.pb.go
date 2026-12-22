@@ -652,6 +652,8 @@ type Endpoint struct {
 	WireguardDisplayName string                 `protobuf:"bytes,8,opt,name=wireguard_display_name,json=wireguardDisplayName,proto3" json:"wireguard_display_name,omitempty"`
 	Uuid                 string                 `protobuf:"bytes,9,opt,name=uuid,proto3" json:"uuid,omitempty"`
 	WireguardUuid        string                 `protobuf:"bytes,10,opt,name=wireguard_uuid,json=wireguardUuid,proto3" json:"wireguard_uuid,omitempty"`
+	DiscoverySource      string                 `protobuf:"bytes,11,opt,name=discovery_source,json=discoverySource,proto3" json:"discovery_source,omitempty"` // 运行时发现的候选：stun 或 ipv6。持久化配置不接受此字段
+	DiscoveredAtMs       int64                  `protobuf:"varint,12,opt,name=discovered_at_ms,json=discoveredAtMs,proto3" json:"discovered_at_ms,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -754,6 +756,20 @@ func (x *Endpoint) GetWireguardUuid() string {
 		return x.WireguardUuid
 	}
 	return ""
+}
+
+func (x *Endpoint) GetDiscoverySource() string {
+	if x != nil {
+		return x.DiscoverySource
+	}
+	return ""
+}
+
+func (x *Endpoint) GetDiscoveredAtMs() int64 {
+	if x != nil {
+		return x.DiscoveredAtMs
+	}
+	return 0
 }
 
 type WSTransAuthClaims struct {
@@ -939,6 +955,8 @@ type WireGuardLink struct {
 	Uuid              string                 `protobuf:"bytes,19,opt,name=uuid,proto3" json:"uuid,omitempty"`
 	FromWireguardUuid string                 `protobuf:"bytes,20,opt,name=from_wireguard_uuid,json=fromWireguardUuid,proto3" json:"from_wireguard_uuid,omitempty"`
 	ToWireguardUuid   string                 `protobuf:"bytes,21,opt,name=to_wireguard_uuid,json=toWireguardUuid,proto3" json:"to_wireguard_uuid,omitempty"`
+	RecentHandshake   bool                   `protobuf:"varint,22,opt,name=recent_handshake,json=recentHandshake,proto3" json:"recent_handshake,omitempty"` // 当前会话近期报告中的有效握手，不能代替业务验证
+	ReportedAtMs      int64                  `protobuf:"varint,23,opt,name=reported_at_ms,json=reportedAtMs,proto3" json:"reported_at_ms,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -1118,6 +1136,20 @@ func (x *WireGuardLink) GetToWireguardUuid() string {
 		return x.ToWireguardUuid
 	}
 	return ""
+}
+
+func (x *WireGuardLink) GetRecentHandshake() bool {
+	if x != nil {
+		return x.RecentHandshake
+	}
+	return false
+}
+
+func (x *WireGuardLink) GetReportedAtMs() int64 {
+	if x != nil {
+		return x.ReportedAtMs
+	}
+	return 0
 }
 
 type WireGuardLinks struct {
@@ -1727,6 +1759,7 @@ type WGDeviceRuntimeInfo struct {
 	RelayIncapableReason string                          `protobuf:"bytes,14,opt,name=relay_incapable_reason,json=relayIncapableReason,proto3" json:"relay_incapable_reason,omitempty"`
 	TransportStats       map[string]*TransportStats      `protobuf:"bytes,15,rep,name=transport_stats,json=transportStats,proto3" json:"transport_stats,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // key: "udp"/"ws"
 	DisplayName          string                          `protobuf:"bytes,16,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	DiscoveredEndpoints  []*Endpoint                     `protobuf:"bytes,17,rep,name=discovered_endpoints,json=discoveredEndpoints,proto3" json:"discovered_endpoints,omitempty"` // 受管节点可选上报的临时 UDP 入口
 	Extra                map[string]string               `protobuf:"bytes,100,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
@@ -1872,6 +1905,13 @@ func (x *WGDeviceRuntimeInfo) GetDisplayName() string {
 		return x.DisplayName
 	}
 	return ""
+}
+
+func (x *WGDeviceRuntimeInfo) GetDiscoveredEndpoints() []*Endpoint {
+	if x != nil {
+		return x.DiscoveredEndpoints
+	}
+	return nil
 }
 
 func (x *WGDeviceRuntimeInfo) GetExtra() map[string]string {
@@ -2137,7 +2177,7 @@ const file_types_wg_proto_rawDesc = "" +
 	"\x0fconnected_peers\x18\x02 \x01(\rR\x0econnectedPeers\x12\x1d\n" +
 	"\n" +
 	"peer_count\x18\x03 \x01(\rR\tpeerCount\x12$\n" +
-	"\x0ereported_at_ms\x18\x04 \x01(\x03R\freportedAtMs\"\x97\x02\n" +
+	"\x0ereported_at_ms\x18\x04 \x01(\x03R\freportedAtMs\"\xec\x02\n" +
 	"\bEndpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x12\n" +
@@ -2149,7 +2189,9 @@ const file_types_wg_proto_rawDesc = "" +
 	"\x16wireguard_display_name\x18\b \x01(\tR\x14wireguardDisplayName\x12\x12\n" +
 	"\x04uuid\x18\t \x01(\tR\x04uuid\x12%\n" +
 	"\x0ewireguard_uuid\x18\n" +
-	" \x01(\tR\rwireguardUuid\"\xd2\x02\n" +
+	" \x01(\tR\rwireguardUuid\x12)\n" +
+	"\x10discovery_source\x18\v \x01(\tR\x0fdiscoverySource\x12(\n" +
+	"\x10discovered_at_ms\x18\f \x01(\x03R\x0ediscoveredAtMs\"\xd2\x02\n" +
 	"\x11WSTransAuthClaims\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -2164,7 +2206,7 @@ const file_types_wg_proto_rawDesc = "" +
 	"\x05nonce\x18\t \x01(\fR\x05nonce\"C\n" +
 	"\x13WSTransAuthEnvelope\x12\x16\n" +
 	"\x06claims\x18\x01 \x01(\fR\x06claims\x12\x14\n" +
-	"\x05proof\x18\x02 \x01(\fR\x05proof\"\xd1\x06\n" +
+	"\x05proof\x18\x02 \x01(\fR\x05proof\"\xa2\a\n" +
 	"\rWireGuardLink\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12*\n" +
 	"\x11from_wireguard_id\x18\x02 \x01(\rR\x0ffromWireguardId\x12&\n" +
@@ -2189,7 +2231,9 @@ const file_types_wg_proto_rawDesc = "" +
 	"\x10runtime_endpoint\x18\x12 \x01(\tH\x00R\x0fruntimeEndpoint\x88\x01\x01\x12\x12\n" +
 	"\x04uuid\x18\x13 \x01(\tR\x04uuid\x12.\n" +
 	"\x13from_wireguard_uuid\x18\x14 \x01(\tR\x11fromWireguardUuid\x12*\n" +
-	"\x11to_wireguard_uuid\x18\x15 \x01(\tR\x0ftoWireguardUuidB\x13\n" +
+	"\x11to_wireguard_uuid\x18\x15 \x01(\tR\x0ftoWireguardUuid\x12)\n" +
+	"\x10recent_handshake\x18\x16 \x01(\bR\x0frecentHandshake\x12$\n" +
+	"\x0ereported_at_ms\x18\x17 \x01(\x03R\freportedAtMsB\x13\n" +
 	"\x11_runtime_endpoint\"@\n" +
 	"\x0eWireGuardLinks\x12.\n" +
 	"\x05links\x18\x01 \x03(\v2\x18.wireguard.WireGuardLinkR\x05links\"\x8c\x01\n" +
@@ -2242,7 +2286,7 @@ const file_types_wg_proto_rawDesc = "" +
 	"\n" +
 	"ExtraEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\v\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xcd\v\n" +
 	"\x13WGDeviceRuntimeInfo\x12\x1f\n" +
 	"\vprivate_key\x18\x01 \x01(\tR\n" +
 	"privateKey\x12\x1f\n" +
@@ -2263,7 +2307,8 @@ const file_types_wg_proto_rawDesc = "" +
 	"\rrelay_capable\x18\r \x01(\bH\x00R\frelayCapable\x88\x01\x01\x124\n" +
 	"\x16relay_incapable_reason\x18\x0e \x01(\tR\x14relayIncapableReason\x12[\n" +
 	"\x0ftransport_stats\x18\x0f \x03(\v22.wireguard.WGDeviceRuntimeInfo.TransportStatsEntryR\x0etransportStats\x12!\n" +
-	"\fdisplay_name\x18\x10 \x01(\tR\vdisplayName\x12?\n" +
+	"\fdisplay_name\x18\x10 \x01(\tR\vdisplayName\x12F\n" +
+	"\x14discovered_endpoints\x18\x11 \x03(\v2\x13.wireguard.EndpointR\x13discoveredEndpoints\x12?\n" +
 	"\x05extra\x18d \x03(\v2).wireguard.WGDeviceRuntimeInfo.ExtraEntryR\x05extra\x1a:\n" +
 	"\fPingMapEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x12\x14\n" +
@@ -2385,15 +2430,16 @@ var file_types_wg_proto_depIdxs = []int32{
 	23, // 17: wireguard.WGDeviceRuntimeInfo.peer_virt_addr_map:type_name -> wireguard.WGDeviceRuntimeInfo.PeerVirtAddrMapEntry
 	24, // 18: wireguard.WGDeviceRuntimeInfo.peer_config_map:type_name -> wireguard.WGDeviceRuntimeInfo.PeerConfigMapEntry
 	25, // 19: wireguard.WGDeviceRuntimeInfo.transport_stats:type_name -> wireguard.WGDeviceRuntimeInfo.TransportStatsEntry
-	26, // 20: wireguard.WGDeviceRuntimeInfo.extra:type_name -> wireguard.WGDeviceRuntimeInfo.ExtraEntry
-	9,  // 21: wireguard.WireGuardConfig.AdjsEntry.value:type_name -> wireguard.WireGuardLinks
-	2,  // 22: wireguard.WGDeviceRuntimeInfo.PeerConfigMapEntry.value:type_name -> wireguard.WireGuardPeerConfig
-	18, // 23: wireguard.WGDeviceRuntimeInfo.TransportStatsEntry.value:type_name -> wireguard.TransportStats
-	24, // [24:24] is the sub-list for method output_type
-	24, // [24:24] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	5,  // 20: wireguard.WGDeviceRuntimeInfo.discovered_endpoints:type_name -> wireguard.Endpoint
+	26, // 21: wireguard.WGDeviceRuntimeInfo.extra:type_name -> wireguard.WGDeviceRuntimeInfo.ExtraEntry
+	9,  // 22: wireguard.WireGuardConfig.AdjsEntry.value:type_name -> wireguard.WireGuardLinks
+	2,  // 23: wireguard.WGDeviceRuntimeInfo.PeerConfigMapEntry.value:type_name -> wireguard.WireGuardPeerConfig
+	18, // 24: wireguard.WGDeviceRuntimeInfo.TransportStatsEntry.value:type_name -> wireguard.TransportStats
+	25, // [25:25] is the sub-list for method output_type
+	25, // [25:25] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_types_wg_proto_init() }

@@ -3,12 +3,15 @@ package wg
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/models"
 	"github.com/VaalaCat/frp-panel/pb"
+	wgsvc "github.com/VaalaCat/frp-panel/services/wg"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
+	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"gorm.io/gorm"
 )
@@ -37,6 +40,44 @@ func wgPreconnectNode(t *testing.T, id uint, backend, member string, eps ...*mod
 
 func preconnectWsEP(host string) *models.Endpoint {
 	return &models.Endpoint{EndpointEntity: &models.EndpointEntity{Host: host, Port: 443, Type: "ws", Uri: "ws://" + host + ":443/x"}}
+}
+
+func TestAgentAdjsLimitEndpointVisibilityToLocalLinks(t *testing.T) {
+	now := time.Now()
+	discovered := &models.Endpoint{EndpointEntity: &models.EndpointEntity{
+		Host: "198.51.100.2", Port: 51820, Type: "udp", DiscoverySource: "stun", DiscoveredAtMs: now.UnixMilli(),
+	}}
+	first := wgPreconnectNode(t, 1, "", defs.WGMemberManaged, preconnectWsEP("first.example"))
+	middle := wgPreconnectNode(t, 2, "", defs.WGMemberManaged, discovered)
+	last := wgPreconnectNode(t, 3, "", defs.WGMemberManaged, preconnectWsEP("last.example"))
+	first.Tags, middle.Tags, last.Tags = []string{"first"}, []string{"middle"}, []string{"last"}
+	acl := wgsvc.NewACL()
+	for _, tag := range []string{"first", "last"} {
+		acl.AddRule(tag, "middle")
+		acl.AddRule("middle", tag)
+	}
+	state, _, err := wgsvc.PlanAllowedIPsWithState(wgsvc.NewRouteStateCache(), 1,
+		[]*models.WireGuard{first, middle, last}, nil, wgsvc.DefaultRoutingPolicy(acl, nil, nil), now)
+	require.NoError(t, err)
+	require.Empty(t, agentAdjsToPB(state.Adjs, 0))
+	local := agentAdjsToPB(state.Adjs, 1)
+	require.Len(t, local, 2)
+	require.NotContains(t, local, uint32(3))
+	require.Len(t, local[1].GetLinks(), 1)
+	require.Len(t, local[2].GetLinks(), 1)
+	outbound, inbound := local[1].Links[0], local[2].Links[0]
+	require.Equal(t, uint32(2), outbound.GetToWireguardId())
+	require.Equal(t, "stun", outbound.GetToEndpoint().GetDiscoverySource())
+	require.Equal(t, uint32(1), inbound.GetToWireguardId())
+	require.Equal(t, "ws", inbound.GetToEndpoint().GetType())
+	require.Equal(t, inbound.GetUpBandwidthMbps(), outbound.GetDownBandwidthMbps())
+
+	// 局部序列化不能修改共享快照。中间接口与已授权面板仍能看到两条链路。
+	for _, graph := range []map[uint32]*pb.WireGuardLinks{agentAdjsToPB(state.Adjs, 2), adjsToPB(state.Adjs)} {
+		require.Len(t, graph, 3)
+		require.Len(t, graph[2].GetLinks(), 2)
+		require.Equal(t, "ws://last.example:443/x", graph[2].Links[1].GetToEndpoint().GetUri())
+	}
 }
 
 // TestFillConnectablePeersAsPreconnect_ClearsEndpointWhenCapabilityDisjoint 锁定

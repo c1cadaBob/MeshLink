@@ -544,6 +544,10 @@ func validateFRPClientAggregate(tx *gorm.DB, userInfo models.UserInfo, clientID 
 		}
 	}
 	if len(legacy) != len(proxies) || len(start) != len(common.Start) {
+		// Include source-backed services when checking generated STCP names.
+		if _, _, err := frpconfig.ClientTargetFromModels(client, proxies, visitors); err != nil {
+			return nil, err
+		}
 		common.Start = start
 		checked := *client
 		checked.CommonConfig = datatypes.NewJSONType(common)

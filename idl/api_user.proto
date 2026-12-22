@@ -114,6 +114,7 @@ message OverviewWGLink {
   uint32 latency_ms = 4;
   bool unreachable = 5;
   bool direct = 6;
+  bool sampled_traffic = 7; // 当前控制会话有近期握手和流量增量
 }
 
 message GetPlatformOverviewResponse {

@@ -91,6 +91,9 @@ message FRPClientRuntimeInfo {
   string run_error = 7;
   repeated common.ProxyWorkingStatus proxies = 8;
   FRPDesiredState desired_state = 9;
+  optional string tunnel_endpoint = 10; // 多入口模式当前控制传输，仅代表拨号
+  bool backup_tunnel = 11;
+  uint32 tunnel_dial_ms = 12; // 本轮所有尝试的拨号时间
 }
 
 message FRPServerRuntimeInfo {

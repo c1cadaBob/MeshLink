@@ -662,3 +662,24 @@ func TestServiceMutationsCoverExternalConnectorsAndPrivateProtocols(t *testing.T
 	require.NoError(t, err)
 	require.True(t, last.Changes[0].Deleted, "deleting the last service reclaims the connector the service created")
 }
+
+func TestXTCPFallbackReservesNameAcrossConnectors(t *testing.T) {
+	provider := frpconfig.ProxySource{Raw: []byte(`{"proxies":[{"name":"admin","type":"xtcp","localPort":8080,"secretKey":"EXAMPLE_ONLY","metadatas":{"meshlink.xtcpFallback":"stcp"}}]}`), Format: pb.FRPConfigFormat_FRP_CONFIG_FORMAT_JSON}
+	conflict := serviceTestSource("admin-meshlink-stcp", "tcp", 18080)
+	for _, order := range [][2]frpconfig.ProxySource{{provider, conflict}, {conflict, provider}} {
+		ctx, owner := newFRPClientConfigTestContext(t)
+		server := &models.FRPServer{
+			FRPServerID: "entry", Name: "entry", ConnectURLs: []string{"tcp://entry.test:7000", "wss://entry.test:7000"},
+			ConfigMode: models.FRPConfigModeStructured, ConfigFormat: pb.FRPConfigFormat_FRP_CONFIG_FORMAT_JSON,
+			DesiredState: pb.FRPDesiredState_FRP_DESIRED_STATE_RUNNING,
+			ServerConfig: datatypes.NewJSONType(v1.ServerConfig{BindPort: 7000}),
+		}
+		require.NoError(t, NewMutation(ctx).CreateFRPServer(owner, server))
+		placement := FRPServicePlacement{AgentID: "a1", FRPServerID: "entry", ConnectURL: &server.ConnectURLs[0]}
+		_, err := NewMutation(ctx).CreateFRPService(owner, placement, order[0], "")
+		require.NoError(t, err)
+		placement.ConnectURL = &server.ConnectURLs[1]
+		_, err = NewMutation(ctx).CreateFRPService(owner, placement, order[1], "")
+		require.ErrorContains(t, err, "XTCP fallback service name")
+	}
+}

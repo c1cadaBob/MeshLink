@@ -1,8 +1,6 @@
 package wg
 
 import (
-	"fmt"
-
 	"google.golang.org/protobuf/proto"
 
 	"github.com/VaalaCat/frp-panel/defs"
@@ -178,7 +176,7 @@ func endpointForLog(ep *pb.Endpoint) string {
 		return ep.GetUri()
 	}
 	if ep.GetHost() != "" || ep.GetPort() != 0 {
-		return fmt.Sprintf("%s:%d", ep.GetHost(), ep.GetPort())
+		return endpointHostPort(ep.GetHost(), ep.GetPort())
 	}
 	return ""
 }

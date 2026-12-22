@@ -223,7 +223,7 @@ func emitCreateWireGuardEventToAgent(ctx *app.Context, peer *models.WireGuard, p
 
 	cfg := peer.ToAgentPB()
 	cfg.Peers = peerConfigs
-	cfg.Adjs = adjsToPB(adjs)
+	cfg.Adjs = agentAdjsToPB(adjs, cfg.GetId())
 	resp := &pb.CreateWireGuardResponse{}
 
 	req := &pb.CreateWireGuardRequest{
@@ -250,7 +250,7 @@ func emitPatchWireGuardEventToAgent(ctx *app.Context, peer *models.WireGuard, pe
 
 	cfg := peer.ToAgentPB()
 	cfg.Peers = peerConfigs
-	cfg.Adjs = adjsToPB(adjs)
+	cfg.Adjs = agentAdjsToPB(adjs, cfg.GetId())
 
 	resp := &pb.UpdateWireGuardResponse{}
 	req := &pb.UpdateWireGuardRequest{

@@ -9,11 +9,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
+	"github.com/VaalaCat/frp-panel/services/wg/discovery"
 	"github.com/VaalaCat/frp-panel/services/wg/multibind"
 	"github.com/VaalaCat/frp-panel/services/wg/transport/ws"
 
@@ -43,9 +45,10 @@ func (w *wireGuard) initTransports() error {
 		return fmt.Errorf("create websocket transport: %w", err)
 	}
 	w.wsBind = wsTrans
+	w.discoveryBind = discovery.New(conn.NewDefaultBind())
 	w.multiBind = multibind.NewMultiBind(
 		w.svcLogger,
-		multibind.NewTransport(conn.NewDefaultBind(), "udp"),
+		multibind.NewTransport(w.discoveryBind, "udp"),
 		multibind.NewTransport(wsTrans, "ws"),
 	)
 
@@ -81,8 +84,8 @@ func buildWSTransPeerTargets(peers []*defs.WireGuardPeerConfig) ([]ws.PeerTarget
 			return nil, fmt.Errorf("parse websocket transport peer %d public key: %w", peer.GetId(), err)
 		}
 		target := ws.PeerTarget{PeerID: peer.GetId(), PublicKey: publicKey}
-		if endpoint := peer.GetEndpoint(); endpoint != nil && endpoint.GetType() == defs.TransportWS {
-			target.DialURL, err = url.Parse(endpoint.GetUri())
+		if endpoint := peer.GetEndpoint(); endpoint != nil && transportNameOf(endpoint.GetType(), endpoint.GetUri()) == defs.TransportWS {
+			target.DialURL, err = url.Parse(strings.TrimSpace(endpoint.GetUri()))
 			if err != nil {
 				return nil, fmt.Errorf("parse websocket transport peer %d endpoint: %w", peer.GetId(), err)
 			}

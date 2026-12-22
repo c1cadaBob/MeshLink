@@ -6,6 +6,8 @@ import {
   serviceProtocolFields,
   serviceProtocolPatch,
   serviceTargetScheme,
+  xtcpFallbackEnabled,
+  xtcpFallbackPatch,
 } from "./service-config"
 import {
   readServicePlugin,
@@ -245,6 +247,9 @@ function changeServiceProtocol(
       )
     ) as ProxyFormPatch),
     ...serviceProtocolPatch(String(fields.type ?? "tcp"), next),
+    ...(xtcpFallbackEnabled(fields) && next !== "xtcp"
+      ? xtcpFallbackPatch(fields, false)
+      : {}),
   }
   if (!isServiceScheme(next))
     return alignTargetScheme(
@@ -503,7 +508,7 @@ export function evaluateServiceFormDraft(
         ? {}
         : addressMode
           ? serviceAddressPatch(
-              { ...source, plugin: fields.plugin },
+              { ...source, metadatas: fields.metadatas, plugin: fields.plugin },
               addressDraft,
               server
             )

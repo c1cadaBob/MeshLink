@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { WireGuardConfig as Config, WireGuardLink as Link } from "./pb/types_wg"
 import { GetNetworkTopologyResponse as Topology } from "./pb/api_wg"
-import { traceRoute, cidrContains } from "./wireguard-routes"
+import { traceRoute, cidrContains, plannedRouteKind } from "./wireguard-routes"
 const members = [
   Config.create({ id: 1, localAddress: "10.0.0.1/24" }),
   Config.create({ id: 2, localAddress: "10.0.0.2/24" }),
@@ -81,5 +81,28 @@ test("unknown and duplicate target owners are explicit", () => {
       Topology.create()
     ).status,
     "ambiguous"
+  )
+})
+
+test("only a complete selected route is labeled as a direct or relayed plan", () => {
+  assert.equal(
+    plannedRouteKind({ interfaceIds: [1], status: "reached" }),
+    undefined
+  )
+  assert.equal(
+    plannedRouteKind({ interfaceIds: [1, 2], status: "reached" }),
+    "wg.directRoute"
+  )
+  assert.equal(
+    plannedRouteKind({ interfaceIds: [1, 2, 3], status: "reached" }),
+    "wg.relayRoute"
+  )
+  assert.equal(
+    plannedRouteKind({ interfaceIds: [1, 2, 3], status: "missing" }),
+    undefined
+  )
+  assert.equal(
+    plannedRouteKind({ interfaceIds: [1, 2], status: "loop" }),
+    undefined
   )
 })

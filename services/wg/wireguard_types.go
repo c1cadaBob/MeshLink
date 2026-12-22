@@ -17,6 +17,7 @@ import (
 	"github.com/VaalaCat/frp-panel/defs"
 	"github.com/VaalaCat/frp-panel/pb"
 	"github.com/VaalaCat/frp-panel/services/app"
+	"github.com/VaalaCat/frp-panel/services/wg/discovery"
 	"github.com/VaalaCat/frp-panel/services/wg/multibind"
 	"github.com/VaalaCat/frp-panel/services/wg/transport/ws"
 )
@@ -35,12 +36,13 @@ type wireGuard struct {
 	// 仅用于“预连接/保持连接”的 peer（AllowedIPs 为空），用于后续根据拓扑变化做增删
 	preconnectPeers map[uint32]struct{}
 
-	wgDevice  *device.Device
-	tunDevice tun.Device
-	multiBind *multibind.MultiBind
-	wsBind    *ws.WSBind
-	gvisorNet *netstack.Net
-	fwManager *firewallManager
+	wgDevice      *device.Device
+	tunDevice     tun.Device
+	discoveryBind *discovery.Bind
+	multiBind     *multibind.MultiBind
+	wsBind        *ws.WSBind
+	gvisorNet     *netstack.Net
+	fwManager     *firewallManager
 
 	relayCap     RelayCapability // Start 时检测；GetWGRuntimeInfo 上报
 	running      bool

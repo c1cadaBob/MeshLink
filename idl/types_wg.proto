@@ -82,6 +82,8 @@ message Endpoint {
   string wireguard_display_name = 8;
   string uuid = 9;
   string wireguard_uuid = 10;
+  string discovery_source = 11; // 运行时发现的候选：stun 或 ipv6。持久化配置不接受此字段
+  int64 discovered_at_ms = 12;
 }
 
 enum WireGuardLinkDialMode {
@@ -137,6 +139,8 @@ message WireGuardLink {
   string uuid = 19;
   string from_wireguard_uuid = 20;
   string to_wireguard_uuid = 21;
+  bool recent_handshake = 22; // 当前会话近期报告中的有效握手，不能代替业务验证
+  int64 reported_at_ms = 23;
 }
 
 message WireGuardLinks {
@@ -224,6 +228,7 @@ message WGDeviceRuntimeInfo {
   string relay_incapable_reason = 14;
   map<string, TransportStats> transport_stats = 15; // key: "udp"/"ws"
   string display_name = 16;
+  repeated Endpoint discovered_endpoints = 17; // 受管节点可选上报的临时 UDP 入口
 
   map<string, string> extra = 100;
 }

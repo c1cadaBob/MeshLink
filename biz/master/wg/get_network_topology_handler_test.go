@@ -8,10 +8,12 @@ import (
 	wgsvc "github.com/VaalaCat/frp-panel/services/wg"
 	"github.com/stretchr/testify/require"
 	"testing"
+	"time"
 )
 
 func TestAnnotateTopologyEdges_UsesIndependentRuntimeObservations(t *testing.T) {
 	ctx, _ := newLinkQueryTestCtx(t)
+	ctx.GetApp().SetControlConnections(&listRuntimeConnections{agentID: "shared-agent", online: true, connectedAt: time.Now().Add(-time.Minute)})
 	first := testWireGuardWithDisplayName(t, 1, "shared-agent", "first")
 	second := testWireGuardWithDisplayName(t, 2, "shared-agent", "second")
 	third := testWireGuardWithDisplayName(t, 3, "shared-agent", "third")
@@ -20,7 +22,7 @@ func TestAnnotateTopologyEdges_UsesIndependentRuntimeObservations(t *testing.T) 
 	raw, err := base64.StdEncoding.DecodeString(secondKey)
 	require.NoError(t, err)
 	ctx.GetApp().GetNetworkTopologyCache().SetRuntimeInfo(1, &pb.WGDeviceRuntimeInfo{Peers: []*pb.WGPeerRuntimeInfo{
-		{PublicKey: hex.EncodeToString(raw), Endpoint: "198.51.100.2:51820", ActiveTransport: "udp"},
+		{PublicKey: hex.EncodeToString(raw), Endpoint: "198.51.100.2:51820", ActiveTransport: "udp", LastHandshakeTimeSec: uint64(time.Now().Unix())},
 	}})
 	links := []*pb.WireGuardLink{
 		{ToWireguardId: 2, ToEndpoint: &pb.Endpoint{Type: "ws", Uri: "wss://configured.example/ws"}},
@@ -28,6 +30,8 @@ func TestAnnotateTopologyEdges_UsesIndependentRuntimeObservations(t *testing.T) 
 	}
 	adjs := map[uint32]*pb.WireGuardLinks{1: {Links: links}, 2: {Links: []*pb.WireGuardLink{{ToWireguardId: 1}}}}
 	annotateTopologyEdges(ctx, adjs, &wgsvc.RouteState{UsedEdges: map[wgsvc.EdgeKey]struct{}{}}, []*models.WireGuard{first, second, third})
+	require.True(t, links[0].RecentHandshake)
+	require.Positive(t, links[0].ReportedAtMs)
 	require.Equal(t, "udp", links[0].GetActiveTransport())
 	require.Empty(t, links[1].GetActiveTransport(), "same Agent does not identify a Peer")
 	require.Empty(t, adjs[2].Links[0].GetActiveTransport(), "the reverse side has no report")
@@ -36,4 +40,9 @@ func TestAnnotateTopologyEdges_UsesIndependentRuntimeObservations(t *testing.T) 
 	require.True(t, links[0].ProtoReflect().Has(field))
 	require.Equal(t, "198.51.100.2:51820", links[0].ProtoReflect().Get(field).String())
 	require.False(t, links[1].ProtoReflect().Has(field))
+	ctx.GetApp().SetControlConnections(&listRuntimeConnections{agentID: "shared-agent", online: true, connectedAt: time.Now().Add(time.Second)})
+	annotateTopologyEdges(ctx, adjs, nil, []*models.WireGuard{first, second, third})
+	require.False(t, links[0].RecentHandshake)
+	require.Zero(t, links[0].ReportedAtMs)
+	require.Nil(t, links[0].RuntimeEndpoint)
 }

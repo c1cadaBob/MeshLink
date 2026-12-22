@@ -2,6 +2,7 @@ package wg
 
 import (
 	"errors"
+	"time"
 
 	"github.com/VaalaCat/frp-panel/common"
 	"github.com/VaalaCat/frp-panel/defs"
@@ -56,6 +57,7 @@ func GetWireGuardRuntimeInfo(ctx *app.Context, req *pb.GetWireGuardRuntimeInfoRe
 	if info := resp.GetWgDeviceRuntimeInfo(); info != nil {
 		info.AgentId = wgRecord.AgentIDOrEmpty()
 		info.VirtualIp = wgRecord.LocalAddress
+		info.DiscoveredEndpoints = validatedCandidates(wgRecord, info, discoveryRanges(), time.Now())
 		// behavior change: runtime labels resolve current persisted display_name.
 		fillRuntimeDisplayNames(info, uint32(wgRecord.ID), names)
 	}

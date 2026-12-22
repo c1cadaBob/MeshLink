@@ -982,15 +982,16 @@ func (x *OverviewInterface) GetSummary() *WireGuardRuntimeSummary {
 }
 
 type OverviewWGLink struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NetworkId     uint32                 `protobuf:"varint,1,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
-	FromAgentId   string                 `protobuf:"bytes,2,opt,name=from_agent_id,json=fromAgentId,proto3" json:"from_agent_id,omitempty"`
-	ToAgentId     string                 `protobuf:"bytes,3,opt,name=to_agent_id,json=toAgentId,proto3" json:"to_agent_id,omitempty"`
-	LatencyMs     uint32                 `protobuf:"varint,4,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
-	Unreachable   bool                   `protobuf:"varint,5,opt,name=unreachable,proto3" json:"unreachable,omitempty"`
-	Direct        bool                   `protobuf:"varint,6,opt,name=direct,proto3" json:"direct,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	NetworkId      uint32                 `protobuf:"varint,1,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	FromAgentId    string                 `protobuf:"bytes,2,opt,name=from_agent_id,json=fromAgentId,proto3" json:"from_agent_id,omitempty"`
+	ToAgentId      string                 `protobuf:"bytes,3,opt,name=to_agent_id,json=toAgentId,proto3" json:"to_agent_id,omitempty"`
+	LatencyMs      uint32                 `protobuf:"varint,4,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	Unreachable    bool                   `protobuf:"varint,5,opt,name=unreachable,proto3" json:"unreachable,omitempty"`
+	Direct         bool                   `protobuf:"varint,6,opt,name=direct,proto3" json:"direct,omitempty"`
+	SampledTraffic bool                   `protobuf:"varint,7,opt,name=sampled_traffic,json=sampledTraffic,proto3" json:"sampled_traffic,omitempty"` // 当前控制会话有近期握手和流量增量
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *OverviewWGLink) Reset() {
@@ -1061,6 +1062,13 @@ func (x *OverviewWGLink) GetUnreachable() bool {
 func (x *OverviewWGLink) GetDirect() bool {
 	if x != nil {
 		return x.Direct
+	}
+	return false
+}
+
+func (x *OverviewWGLink) GetSampledTraffic() bool {
+	if x != nil {
+		return x.SampledTraffic
 	}
 	return false
 }
@@ -1343,7 +1351,7 @@ const file_api_user_proto_rawDesc = "" +
 	"\x06report\x18\x03 \x01(\v2$.api_worker.GetWorkerRuntimeResponseR\x06report\"l\n" +
 	"\x11OverviewInterface\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12<\n" +
-	"\asummary\x18\x02 \x01(\v2\".wireguard.WireGuardRuntimeSummaryR\asummary\"\xcc\x01\n" +
+	"\asummary\x18\x02 \x01(\v2\".wireguard.WireGuardRuntimeSummaryR\asummary\"\xf5\x01\n" +
 	"\x0eOverviewWGLink\x12\x1d\n" +
 	"\n" +
 	"network_id\x18\x01 \x01(\rR\tnetworkId\x12\"\n" +
@@ -1352,7 +1360,8 @@ const file_api_user_proto_rawDesc = "" +
 	"\n" +
 	"latency_ms\x18\x04 \x01(\rR\tlatencyMs\x12 \n" +
 	"\vunreachable\x18\x05 \x01(\bR\vunreachable\x12\x16\n" +
-	"\x06direct\x18\x06 \x01(\bR\x06direct\"\xc8\a\n" +
+	"\x06direct\x18\x06 \x01(\bR\x06direct\x12'\n" +
+	"\x0fsampled_traffic\x18\a \x01(\bR\x0esampledTraffic\"\xc8\a\n" +
 	"\x1bGetPlatformOverviewResponse\x12+\n" +
 	"\x06status\x18\x01 \x01(\v2\x0e.common.StatusH\x00R\x06status\x88\x01\x01\x12$\n" +
 	"\x0ecaptured_at_ms\x18\x02 \x01(\x03R\fcapturedAtMs\x12.\n" +

@@ -253,6 +253,23 @@ func TestPeerUpdateUDPToWSStartsFreshHandshake(t *testing.T) {
 	assertPeerRecreatedWithFullConfig(t, builder.Build(), websocket)
 }
 
+func TestDiscoveredUDPMappingChangeRequiresFreshHandshake(t *testing.T) {
+	old := newWSTargetPeer(t, 2, "", "10.0.0.2/32")
+	old.Endpoint = &pb.Endpoint{Type: defs.TransportUDP, Host: "192.0.2.2", Port: 51820, DiscoverySource: "stun"}
+	changed := cloneWSTargetPeer(old)
+	changed.Endpoint.Port++
+	builder := NewUAPIBuilder()
+	appendPeerUpdate(builder, old, changed)
+	assertPeerRecreatedWithFullConfig(t, builder.Build(), changed)
+
+	refreshed := cloneWSTargetPeer(changed)
+	refreshed.Endpoint.DiscoveredAtMs++
+	require.True(t, changed.Equal(refreshed))
+	builder = NewUAPIBuilder()
+	appendPeerUpdate(builder, changed, refreshed)
+	require.False(t, strings.Contains(builder.Build(), "remove=true"))
+}
+
 func TestPeerUpdateWithinWSTransportUsesUpdateOnly(t *testing.T) {
 	oldPeer := newWSTargetPeer(t, 2, "ws://old.example", "10.0.0.2/32")
 	newPeer := cloneWSTargetPeer(oldPeer)

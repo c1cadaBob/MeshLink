@@ -72,6 +72,11 @@ func ClientConfigFromModels(
 	sort.Slice(visitors, func(i, j int) bool { return visitors[i].FRPClientVisitorID < visitors[j].FRPClientVisitorID })
 
 	config := ClientConfig{Common: client.CommonConfig.Data()}
+	var err error
+	proxies, config.Visitors, err = projectXTCPConfig(&config.Common, proxies, visitors, true)
+	if err != nil {
+		return ClientConfig{}, err
+	}
 	for _, proxy := range proxies {
 		if len(proxy.RawConfig) > 0 {
 			var source v1.ClientConfig
@@ -85,9 +90,6 @@ func ClientConfigFromModels(
 		} else {
 			config.Proxies = append(config.Proxies, proxy.TypedConfig.Data().Configurer())
 		}
-	}
-	for _, visitor := range visitors {
-		config.Visitors = append(config.Visitors, visitor.TypedConfig.Data().Configurer())
 	}
 	names := lo.Map(config.Proxies, func(proxy v1.ProxyConfigurer, _ int) string {
 		return proxy.GetBaseConfig().Name
@@ -139,6 +141,25 @@ func ClientRuntimeConfigFromModels(client *models.FRPClient, proxies []*models.F
 	return ClientConfigFromModels(&copied, active, selectedVisitors)
 }
 
+// ClientTargetFromModels keeps proxy sources separate for rendering on managed
+// agents, whose local visitor names include the connector's user prefix.
+func ClientTargetFromModels(client *models.FRPClient, proxies []*models.FRPClientProxy, visitors []*models.FRPClientVisitor) (ClientConfig, []*models.FRPClientProxy, error) {
+	if client == nil {
+		return ClientConfig{}, nil, fmt.Errorf("frp client is required")
+	}
+	base := ClientConfig{Common: client.CommonConfig.Data()}
+	visitors = slices.Clone(visitors)
+	for _, v := range visitors {
+		if v == nil {
+			return ClientConfig{}, nil, fmt.Errorf("nil frp client visitor")
+		}
+	}
+	sort.Slice(visitors, func(i, j int) bool { return visitors[i].FRPClientVisitorID < visitors[j].FRPClientVisitorID })
+	var err error
+	proxies, base.Visitors, err = projectXTCPConfig(&base.Common, proxies, visitors, true)
+	return base, proxies, err
+}
+
 // ClientSourcesFromModels prepares unrendered source transport. The runtime
 // projection is used for exports; control targets carry every proxy separately.
 func ClientSourcesFromModels(client *models.FRPClient, proxies []*models.FRPClientProxy, visitors []*models.FRPClientVisitor, runtime bool) (ClientConfig, []ProxySource, error) {
@@ -161,11 +182,22 @@ func ClientSourcesFromModels(client *models.FRPClient, proxies []*models.FRPClie
 	}
 	sort.Slice(proxies, func(i, j int) bool { return proxies[i].FRPClientProxyID < proxies[j].FRPClientProxyID })
 	sort.Slice(visitors, func(i, j int) bool { return visitors[i].FRPClientVisitorID < visitors[j].FRPClientVisitorID })
+	if runtime {
+		proxies = slices.DeleteFunc(proxies, func(proxy *models.FRPClientProxy) bool {
+			return proxy.Stopped || (len(start) > 0 && !slices.Contains(start, proxy.Name))
+		})
+		visitors = slices.DeleteFunc(visitors, func(visitor *models.FRPClientVisitor) bool {
+			return len(start) > 0 && !slices.Contains(start, visitor.Name)
+		})
+		base.Common.Start = nil
+	}
+	var err error
+	proxies, base.Visitors, err = projectXTCPConfig(&base.Common, proxies, visitors, false)
+	if err != nil {
+		return ClientConfig{}, nil, err
+	}
 	sources := []ProxySource{}
 	for _, proxy := range proxies {
-		if runtime && (proxy.Stopped || (len(start) > 0 && !slices.Contains(start, proxy.Name))) {
-			continue
-		}
 		if len(proxy.RawConfig) > 0 {
 			if proxy.WorkerID != nil && proxy.WorkerTarget == nil {
 				return ClientConfig{}, nil, fmt.Errorf("worker proxy source requires its target snapshot")
@@ -185,15 +217,6 @@ func ClientSourcesFromModels(client *models.FRPClient, proxies []*models.FRPClie
 			}
 			sources = append(sources, ProxySource{Raw: source, Format: pb.FRPConfigFormat_FRP_CONFIG_FORMAT_JSON})
 		}
-	}
-	for _, visitor := range visitors {
-		if runtime && len(start) > 0 && !slices.Contains(start, visitor.Name) {
-			continue
-		}
-		base.Visitors = append(base.Visitors, visitor.TypedConfig.Data().Configurer())
-	}
-	if runtime {
-		base.Common.Start = nil
 	}
 	return base, sources, nil
 }
@@ -296,10 +319,15 @@ func CheckClientAgentCompatibility(common *v1.ClientCommonConfig) error {
 }
 
 func BuildClientJSON(config ClientConfig) ([]byte, error) {
+	// Keep local names in sync with start. The agent filters by these names
+	// before applying its user namespace, while native frpc qualifies on wire.
+	user := config.Common.User
+	config.Common.User = ""
 	common, proxies, visitors, err := utils.CloneClientConfig(&config.Common, config.Proxies, config.Visitors)
 	if err != nil {
 		return nil, err
 	}
+	common.User = user
 	return json.Marshal(v1.ClientConfig{
 		ClientCommonConfig: *common,
 		Proxies: lo.Map(proxies, func(config v1.ProxyConfigurer, _ int) v1.TypedProxyConfig {

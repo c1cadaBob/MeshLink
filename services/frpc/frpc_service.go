@@ -18,6 +18,7 @@ import (
 )
 
 type frpClientService struct {
+	tunnels     *tunnelPool
 	mu          sync.Mutex
 	cli         *client.Service
 	Common      *v1.ClientCommonConfig
@@ -40,15 +41,23 @@ func NewFRPClientService(commonCfg *v1.ClientCommonConfig, proxyCfgs []v1.ProxyC
 	if err := configSource.ReplaceAll(proxyCfgs, visitorCfgs); err != nil {
 		return nil, err
 	}
-	cli, err := client.NewService(client.ServiceOptions{
+	tunnels, err := loadTunnelPool(commonCfg)
+	if err != nil {
+		return nil, err
+	}
+	options := client.ServiceOptions{
 		Common:                 commonCfg,
 		ConfigSourceAggregator: source.NewAggregator(configSource),
-	})
+	}
+	if tunnels != nil {
+		options.ConnectorCreator = tunnels.newSession
+	}
+	cli, err := client.NewService(options)
 	// 构造失败返回错误，由配置应用流程决定是否恢复上一份配置。
 	if err != nil {
 		return nil, err
 	}
-	return &frpClientService{cli: cli, Common: commonCfg,
+	return &frpClientService{cli: cli, tunnels: tunnels, Common: commonCfg,
 		ProxyCfgs:   lo.SliceToMap(proxyCfgs, utils.TransformProxyConfigurerToMap),
 		VisitorCfgs: lo.SliceToMap(visitorCfgs, utils.TransformVisitorConfigurerToMap)}, nil
 }

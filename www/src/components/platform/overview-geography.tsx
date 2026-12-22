@@ -111,13 +111,10 @@ export function OverviewGeography({
           ]),
           source: link.fromAgentId,
           target: link.toAgentId,
-          dashed: false,
+          dashed: !link.sampledTraffic,
           latencyMs: link.latencyMs,
           unreachable: link.unreachable,
-          animated:
-            !link.unreachable &&
-            link.latencyMs > 0 &&
-            link.latencyMs !== 4294967295,
+          animated: !link.unreachable && link.sampledTraffic,
         }))
       case "frp":
         return buildOverviewFrpLinks(clients, servers, agents).map(

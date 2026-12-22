@@ -3,8 +3,17 @@ import { useTranslation } from "react-i18next"
 import { RouteIcon } from "lucide-react"
 import type { GetNetworkTopologyResponse } from "@/lib/pb/api_wg"
 import type { WireGuardConfig } from "@/lib/pb/types_wg"
-import { traceRoute, type RouteTrace } from "@/lib/wireguard-routes"
-import { memberName } from "@/lib/wireguard-connections"
+import {
+  plannedRouteKind,
+  traceRoute,
+  type RouteTrace,
+} from "@/lib/wireguard-routes"
+import {
+  memberName,
+  type ConnectionPair,
+  connectionPathState,
+  routeDirections,
+} from "@/lib/wireguard-connections"
 import { ListSearch } from "@/components/base/list-search"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/base/status-badge"
@@ -140,54 +149,69 @@ export function RoutePanel({
 }
 export function RoutePath({
   path,
+  pairs,
   members,
   onSelect,
 }: {
   path: SelectedRoute
+  pairs: readonly ConnectionPair[]
   members: readonly WireGuardConfig[]
   onSelect(id: number): void
 }) {
   const { t } = useTranslation()
+  const kind = plannedRouteKind(path.trace)
+  const hops = routeDirections(pairs, path.trace.interfaceIds)
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-label={t("wg.path")}>
       <StatusBadge
-        tone={path.trace.status === "reached" ? "success" : "warning"}
+        tone={path.trace.status === "reached" ? "neutral" : "warning"}
       >
-        {t(statusLabels[path.trace.status])}
+        {t(kind ?? statusLabels[path.trace.status])}
       </StatusBadge>
       <RuntimeGraphField label={t("wg.targetCIDR")}>
         {path.cidr}
       </RuntimeGraphField>
+      <p className="text-ui color-muted">{t("wg.routeNote")}</p>
       <ol className="flex flex-col gap-2">
-        {path.trace.interfaceIds.map((id, index) => (
-          <li key={id} className="flex items-start gap-1">
-            <span className="flex size-6 shrink-0 items-center justify-center bg-foreground text-ui text-background">
-              {index}
-            </span>
-            <div
-              tabIndex={0}
-              role="group"
-              className="min-w-0 flex-1 cursor-pointer border p-2"
-              onClick={(event) => {
-                if (!(event.target as HTMLElement).closest("a,button"))
-                  onSelect(id)
-              }}
-              onKeyDown={(event) => {
-                if (
-                  event.target === event.currentTarget &&
-                  (event.key === "Enter" || event.key === " ")
-                ) {
-                  event.preventDefault()
-                  onSelect(id)
-                }
-              }}
-            >
-              <InterfaceName
-                config={members.find((member) => member.id === id)}
-              />
-            </div>
-          </li>
-        ))}
+        {path.trace.interfaceIds.map((id, index) => {
+          const hop = hops[index]
+          return (
+            <li key={id} className="flex items-start gap-1">
+              <span className="flex size-6 shrink-0 items-center justify-center bg-foreground text-ui text-background">
+                {index}
+              </span>
+              <div
+                tabIndex={0}
+                role="group"
+                className="min-w-0 flex-1 cursor-pointer border p-2"
+                onClick={(event) => {
+                  if (!(event.target as HTMLElement).closest("a,button"))
+                    onSelect(id)
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    event.target === event.currentTarget &&
+                    (event.key === "Enter" || event.key === " ")
+                  ) {
+                    event.preventDefault()
+                    onSelect(id)
+                  }
+                }}
+              >
+                <InterfaceName
+                  config={members.find((member) => member.id === id)}
+                />
+                {hop && (
+                  <div className="mt-1 text-ui wrap-anywhere color-muted">
+                    {t(connectionPathState(hop))}
+                    {hop.observed?.activeTransport &&
+                      ` · ${hop.observed.activeTransport.toUpperCase()}`}
+                  </div>
+                )}
+              </div>
+            </li>
+          )
+        })}
       </ol>
     </section>
   )

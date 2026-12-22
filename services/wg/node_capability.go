@@ -57,6 +57,7 @@ func endpointTransportName(ep *models.Endpoint) string {
 // *models.Endpoint)复用同一套 ws 判定口径,避免两处各写一份导致后续漂移
 // (发现 3:wgtypes_convert.go 曾经只查 Type,漏掉 Type 空但 Uri 是 ws(s):// 的 endpoint)。
 func transportNameOf(typeStr, uri string) string {
+	uri = strings.ToLower(strings.TrimSpace(uri))
 	if endpointTypeContainsWS(typeStr) ||
 		strings.HasPrefix(uri, "ws://") || strings.HasPrefix(uri, "wss://") {
 		return defs.TransportWS
@@ -86,7 +87,7 @@ func usableEndpoints(from, to *models.WireGuard) []*models.Endpoint {
 	}
 	out := make([]*models.Endpoint, 0, len(to.AdvertisedEndpoints))
 	for _, ep := range to.AdvertisedEndpoints {
-		if ep == nil {
+		if ep == nil || ep.EndpointEntity == nil || (ep.DiscoverySource != "" && isExternalMember(from)) {
 			continue
 		}
 		if transportUsableBetween(from, to, endpointTransportName(ep)) {
@@ -100,7 +101,8 @@ func usableEndpoints(from, to *models.WireGuard) []*models.Endpoint {
 // 否则降级到第一个可用 endpoint;能力集不交时返回 nil(调用方必须把 nil 透传给
 // AsBasePeerConfig 并清空其 fallback,防止 AdvertisedEndpoints[0] 绕过过滤)。
 func pickPeerEndpoint(from, to *models.WireGuard, preferred *models.Endpoint) *models.Endpoint {
-	if preferred != nil && transportUsableBetween(from, to, endpointTransportName(preferred)) {
+	if preferred != nil && preferred.EndpointEntity != nil &&
+		(preferred.DiscoverySource == "" || !isExternalMember(from)) && transportUsableBetween(from, to, endpointTransportName(preferred)) {
 		return preferred
 	}
 	if usable := usableEndpoints(from, to); len(usable) > 0 {

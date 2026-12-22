@@ -8,6 +8,7 @@ import {
 import { AgentConnectionInfo, AgentDesiredState } from "./pb/types_agent"
 import { FRPDesiredState } from "./pb/types_frp"
 import {
+  tunnelObservation,
   getFRPRuntimeDiagnostics,
   getFRPRuntimeDisplay,
   getFRPRuntimeFailure,
@@ -425,4 +426,46 @@ test("a fixed configuration waiting to sync is pending, not the old apply error"
     // 旧版本的错误原文仍在诊断里。
     assert.deepEqual(getFRPRuntimeDiagnostics(response.runtime), ["bad port"])
   }
+})
+
+test("tunnel observations require a current, running connector with the applied version", () => {
+  const connection = AgentConnectionInfo.create({
+    online: true,
+    sessionId: "a",
+  })
+  const response = GetFRPClientRuntimeResponse.create({
+    targetVersion: 1n,
+    freshness: FRPRuntimeFreshness.FRP_RUNTIME_FRESHNESS_FRESH,
+    agentConnection: connection,
+    runtime: {
+      running: true,
+      appliedVersion: 1n,
+      tunnelEndpoint: "[2001:db8::2]:7000",
+      backupTunnel: true,
+      tunnelDialMs: 105,
+    },
+  })
+  const display = getFRPRuntimeDisplay(response, { connection })
+  assert.deepEqual(tunnelObservation(response, display), {
+    label: "connector.backupTunnel",
+    address: "[2001:db8::2]:7000",
+    dialMs: 105,
+  })
+  for (const status of [
+    { freshness: "stale" },
+    { sync: "pending" },
+    { running: false },
+    { desiredStopped: true },
+  ] as const)
+    assert.equal(
+      tunnelObservation(response, { ...display, ...status }),
+      undefined
+    )
+  assert.equal(
+    tunnelObservation(
+      GetFRPClientRuntimeResponse.create({ runtime: { running: true } }),
+      display
+    ),
+    undefined
+  )
 })
