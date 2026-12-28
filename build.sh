@@ -25,6 +25,9 @@ GIT_BRANCH="${BUILD_GIT_BRANCH:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null ||
 if [[ -n "$GITHUB_REF_NAME" ]]; then
     VERSION="$GITHUB_REF_NAME"
 fi
+if [[ -z "${RELEASE_TAG:-}" && "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    RELEASE_TAG="$VERSION"
+fi
 
 # Parse arguments
 while [[ "$#" -gt 0 ]]; do
@@ -64,15 +67,12 @@ echo "Version: $VERSION"
 
 BUILD_LD_FLAGS="-X 'github.com/VaalaCat/frp-panel/conf.buildDate=${BUILD_DATE}' -X 'github.com/VaalaCat/frp-panel/conf.gitCommit=${GIT_COMMIT}' -X 'github.com/VaalaCat/frp-panel/conf.gitVersion=${VERSION}' -X 'github.com/VaalaCat/frp-panel/conf.gitBranch=${GIT_BRANCH}' -X 'github.com/VaalaCat/frp-panel/conf.ReleaseTag=${RELEASE_TAG:-alpha}'"
 
+mkdir -p dist
 if [[ "$SKIP_FRONTEND" == "true" ]]; then
     echo "Skipping frontend build"
 else
     echo "Building frontend"
-    # Prepare build environment
-    mkdir -p dist
-
-    # Build frontend
-    cd www && pnpm install --frozen-lockfile && pnpm build && cd ..
+    (cd www && pnpm install --frozen-lockfile && pnpm build)
 fi
 
 # Build function
@@ -85,10 +85,10 @@ build_binary() {
 
     # Determine output name and source path
     if [[ "$bintype" == "full" ]]; then
-        source_path="cmd/frpp/*.go"
+        source_path="./cmd/frpp"
         output_name="frp-panel"
     elif [[ "$bintype" == "client" ]]; then
-        source_path="cmd/frppc/*.go"
+        source_path="./cmd/frppc"
         output_name="frp-panel-client"
     else
         echo "Invalid binary type"
@@ -111,7 +111,7 @@ build_binary() {
             for arm_version in 7 6; do
                 local arm_output="${output_name}-${platform}-armv${arm_version}l${exe_ext}"
                 CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" GOARM="$arm_version" \
-                go build -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+                go build -trimpath -o "dist/${arm_output}" -ldflags "$BUILD_LD_FLAGS" "$source_path"
             done
             return 0
         fi
@@ -120,7 +120,7 @@ build_binary() {
     # Standard build
     local output="${output_name}-${platform}-${arch}${exe_ext}"
     CGO_ENABLED=0 GOOS="$platform" GOARCH="$goarch" \
-    go build -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" $source_path
+    go build -trimpath -o "dist/${output}" -ldflags "$BUILD_LD_FLAGS" "$source_path"
 }
 
 # Architectures array

@@ -555,11 +555,15 @@ test("Windows service install stops old process and stages the executable", () =
 test("release downloads and environment export use current Agent identity", () => {
   assert.equal(
     agentReleaseURL("windows", "arm64", "v2.0.0"),
-    "https://github.com/VaalaCat/frp-panel/releases/download/v2.0.0/frp-panel-windows-arm64.exe"
+    "https://github.com/c1cadaBob/MeshLink/releases/download/v2.0.0/frp-panel-windows-arm64.exe"
+  )
+  assert.equal(
+    agentReleaseURL("darwin", "arm64", " latest "),
+    "https://github.com/c1cadaBob/MeshLink/releases/latest/download/frp-panel-darwin-arm64"
   )
   assert.equal(
     agentReleaseURL("linux", "amd64", "latest", "https://mirror.example.com/"),
-    "https://mirror.example.com/https://github.com/VaalaCat/frp-panel/releases/latest/download/frp-panel-linux-amd64"
+    "https://mirror.example.com/https://github.com/c1cadaBob/MeshLink/releases/latest/download/frp-panel-linux-amd64"
   )
   const env = buildAgentEnvFile({
     agentId: "node-a",

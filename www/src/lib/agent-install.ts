@@ -30,7 +30,7 @@ export function agentReleaseURL(
     version === "latest"
       ? "latest/download"
       : `download/${encodeURIComponent(version)}`
-  const url = `https://github.com/VaalaCat/frp-panel/releases/${release}/frp-panel-${system}-${architecture}${system === "windows" ? ".exe" : ""}`
+  const url = `https://github.com/c1cadaBob/MeshLink/releases/${release}/frp-panel-${system}-${architecture}${system === "windows" ? ".exe" : ""}`
   return githubProxy ? githubProxy.replace(/\/?$/, "/") + url : url
 }
 

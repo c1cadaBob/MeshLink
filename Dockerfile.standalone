@@ -1,3 +1,6 @@
+# Tag releases package the same executable as the downloadable binary.
+ARG BINARY_STAGE=builder
+
 # Stage 1: Building frontend
 FROM node:24-alpine AS frontend
 WORKDIR /app/www
@@ -28,13 +31,18 @@ RUN --mount=type=cache,id=meshlink-go-modules,target=/go/pkg/mod \
     --mount=type=cache,id=meshlink-go-build,target=/root/.cache/go-build \
     bash ./build.sh --skip-frontend --current
 
+FROM scratch AS prebuilt
+COPY frp-panel /app/frp-panel
+
+FROM ${BINARY_STAGE} AS executable
+
 # Stage 3: Build image
 FROM alpine:3.23
 WORKDIR /app
 RUN apk add --no-cache ca-certificates tzdata && \
     addgroup -g 10001 meshlink && adduser -D -u 10001 -G meshlink meshlink && \
     mkdir -p /data/frpp-v02 && chown -R meshlink:meshlink /data
-COPY --from=builder /app/frp-panel .
+COPY --from=executable --chmod=755 /app/frp-panel .
 
 # web port
 EXPOSE 9881
