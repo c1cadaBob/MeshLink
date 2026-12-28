@@ -148,28 +148,9 @@ jobs:
 
   registry:
     needs: release
-    runs-on: ubuntu-latest
     permissions:
       packages: write
       contents: read
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: packages-linux-*64
-          merge-multiple: true
-          path: dist
-      - name: Publish multi-platform image to GitHub Container Registry
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          for arch in amd64 arm64; do
-            docker load -i "dist/meshlink-$RELEASE_TAG-linux-$arch.tar.gz"
-            docker push "$image:$RELEASE_TAG-$arch"
-          done
-          docker buildx imagetools create -t "$image:$RELEASE_TAG" -t "$image:latest" \
-            "$image:$RELEASE_TAG-amd64" "$image:$RELEASE_TAG-arm64"
-          docker buildx imagetools inspect "$image:$RELEASE_TAG"
+    uses: ./.github/workflows/image.workflow.yml
+    with:
+      version: ${{ github.ref_name }}

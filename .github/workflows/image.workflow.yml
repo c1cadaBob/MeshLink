@@ -1,0 +1,98 @@
+name: Publish MeshLink images
+
+on:
+  # Retry image publication without moving a version tag or recreating a release.
+  push:
+    tags: ["image-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing release tag (vX.Y.Z)
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: meshlink-ghcr
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Select an existing stable release
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${VERSION:-${GITHUB_REF_NAME#image-}}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
+          jq -e --arg tag "$tag" '.tag_name == $tag and .draft == false and .prerelease == false' release.json
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "REVISION=$revision" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/meshlink-docker" >> "$GITHUB_ENV"
+      - name: Verify both release archives and their embedded image labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y skopeo
+          fi
+          for arch in amd64 arm64; do
+            file="meshlink-$RELEASE_TAG-linux-$arch.tar.gz"
+            digest=$(jq -er --arg name "$file" '.assets[] | select(.name == $name) | .digest' release.json)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file"
+            echo "${digest#sha256:}  $file" | sha256sum --check
+            skopeo inspect --config "docker-archive:$file" | jq -e \
+              --arg arch "$arch" --arg tag "$RELEASE_TAG" --arg revision "$REVISION" \
+              '.os == "linux" and .architecture == $arch and
+               .config.Labels["org.opencontainers.image.version"] == $tag and
+               .config.Labels["org.opencontainers.image.revision"] == $revision'
+          done
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$DOCKER_CONFIG"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Upload single-platform manifests from the Docker archives
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            skopeo copy --retry-times 3 --format v2s2 --authfile "$DOCKER_CONFIG/config.json" \
+              --digestfile "$arch.digest" "docker-archive:meshlink-$RELEASE_TAG-linux-$arch.tar.gz" \
+              "docker://$IMAGE:$RELEASE_TAG-$arch"
+          done
+      - name: Publish and verify multi-platform tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          tags=("$RELEASE_TAG")
+          if [[ "$latest" == "$RELEASE_TAG" ]]; then tags+=(latest); fi
+          for tag in "${tags[@]}"; do
+            docker buildx imagetools create -t "$IMAGE:$tag" \
+              "$IMAGE@$(cat amd64.digest)" "$IMAGE@$(cat arm64.digest)"
+            docker buildx imagetools inspect --raw "$IMAGE:$tag" | jq -e \
+              --arg amd64 "$(cat amd64.digest)" --arg arm64 "$(cat arm64.digest)" \
+              '[.manifests[] | [.platform.os, .platform.architecture, .digest]] | sort ==
+               [["linux", "amd64", $amd64], ["linux", "arm64", $arm64]]'
+          done
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
