@@ -6,8 +6,7 @@
     "dev": "next dev",
     "build": "next build && rm -rf ../cmd/frpp/out && cp -r out ../cmd/frpp",
     "start": "next start",
-    "lint": "next lint",
-    "i18n:extract": "pnpx i18next-parser"
+    "lint": "eslint ."
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
@@ -40,7 +39,6 @@
     "@tanstack/react-query": "^5.17.9",
     "@tanstack/react-table": "^8.11.6",
     "@types/react-gravatar": "^2.6.14",
-    "@types/uuid": "^9.0.7",
     "@xterm/addon-canvas": "^0.7.0",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-unicode11": "^0.8.0",
@@ -53,18 +51,18 @@
     "d3-force": "^3.0.0",
     "date-fns": "^4.1.0",
     "framer-motion": "^11.13.1",
-    "i18next": "^23.7.18",
+    "i18next": "^26.7.2",
     "lucide-react": "^0.462.0",
     "nanoid": "^5.1.6",
     "nanostores": "^0.9.5",
-    "next": "14.0.4",
+    "next": "16.5.3",
     "next-themes": "^0.2.1",
     "qrcode.react": "^4.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-gravatar": "^2.6.3",
     "react-hook-form": "^7.49.3",
-    "react-i18next": "^14.0.1",
+    "react-i18next": "^17.0.4",
     "react-icons": "^5.0.0",
     "react-native-sse": "^1.2.1",
     "react-nice-avatar": "^1.5.0",
@@ -76,9 +74,9 @@
     "tailwindcss-animate": "^1.0.7",
     "use-debounce": "^10.0.4",
     "usehooks-ts": "^3.1.0",
-    "uuid": "^9.0.1",
+    "uuid": "^11.1.1",
     "web-worker": "^1.5.0",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/d3-force": "^3.0.10",
@@ -86,11 +84,14 @@
     "@types/react": "^18.2.46",
     "@types/react-dom": "^18.2.18",
     "autoprefixer": "^10.4.16",
-    "eslint": "^8.56.0",
-    "eslint-config-next": "14.0.4",
-    "i18next-parser": "^9.3.0",
-    "postcss": "^8.4.33",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "16.5.3",
+    "postcss": "^8.5.23",
     "tailwindcss": "^3.4.1",
     "typescript": "^5.3.3"
+  },
+  "overrides": {
+    "dompurify": "3.5.0",
+    "postcss": "^8.5.23"
   }
 }

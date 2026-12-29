@@ -1,0 +1,6 @@
+packages: []
+allowBuilds:
+  esbuild: true
+overrides:
+  dompurify: 3.5.0
+  postcss: ^8.5.23
